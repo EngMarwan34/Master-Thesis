@@ -1878,10 +1878,46 @@ async function rejectVisit(id){
 }
 
 /* ---------------------- التقرير ---------------------- */
+function reportConditionGroup(k){
+  if(k==="سليم") return 0;
+  if(k==="يحتاج صيانة"||k==="يحتاج قطع غيار") return 1;
+  if(k==="متوقف عن العمل") return 2;
+  if(k==="غير متاح للفحص") return 3;
+  return 4;
+}
+function isCoolingAsset(a){
+  const text = ((a?.name_ar||"")+" "+(a?.name_en||"")).toLowerCase();
+  const ar = ["غرفة تبريد","غرفة تجميد","ثلاجة","فريزر","تشيلر","بلاست تشلر","مبرد","مبخر","كمبروسر"];
+  const en = ["walk-in","cold room","freezer","fridge","refrigerator","chiller","blast chiller","cooler"];
+  return ar.some(k=>text.includes(k.toLowerCase())) || en.some(k=>text.includes(k));
+}
+function naturalCompareAssetNo(a,b){
+  const re=/(\d+)|(\D+)/g;
+  const pa=String(a||"").match(re)||[], pb=String(b||"").match(re)||[];
+  const len=Math.max(pa.length,pb.length);
+  for(let i=0;i<len;i++){
+    const xa=pa[i], xb=pb[i];
+    if(xa===undefined) return -1;
+    if(xb===undefined) return 1;
+    const na=parseInt(xa,10), nb=parseInt(xb,10);
+    if(!isNaN(na)&&!isNaN(nb)){ if(na!==nb) return na-nb; }
+    else if(xa!==xb) return xa<xb?-1:1;
+  }
+  return 0;
+}
 async function reportPage(id){
   const {v,assets,items} = await loadVisit(id);
-  items.sort((a,b)=> STATES.findIndex(s=>s.k===a.condition) - STATES.findIndex(s=>s.k===b.condition));
   const map = new Map(assets.map(a=>[a.id,a]));
+  items.sort((a,b)=>{
+    const ga=reportConditionGroup(a.condition), gb=reportConditionGroup(b.condition);
+    if(ga!==gb) return ga-gb;
+    const assetA=map.get(a.asset_id), assetB=map.get(b.asset_id);
+    if(ga===1){
+      const ca=isCoolingAsset(assetA)?0:1, cb=isCoolingAsset(assetB)?0:1;
+      if(ca!==cb) return ca-cb;
+    }
+    return naturalCompareAssetNo(assetA?.asset_no, assetB?.asset_no);
+  });
   const teamNamesAr=(v.team||[]).map(t=>t.full_name).join("، ");
   const teamNamesEn=(v.team||[]).map(t=>personNameEn(t)).join(", ");
   const counts = STATES.map(s=>[s,items.filter(i=>i.condition===s.k).length]);
