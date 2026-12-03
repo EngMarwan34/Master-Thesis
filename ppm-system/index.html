@@ -569,24 +569,29 @@ async function homePage(){
   let body = "";
 
   if(me.role==="technician"){
-    const [{data:myOpen,error:openError},{data:scheduled,error:scheduleError}] = await Promise.all([
+    const [{data:myOpen,error:openError},{data:scheduled,error:scheduleError},{data:allLocations,error:locError}] = await Promise.all([
       sb.rpc("my_open_visits"),
-      sb.from("scheduled_visits").select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date")
+      sb.from("scheduled_visits").select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date"),
+      sb.from("locations").select("client_id")
     ]);
     if(openError) throw openError;
     if(scheduleError) throw scheduleError;
+    if(locError) throw locError;
     window._scheduleRows = scheduled;
+    const clientsWithKitchens = new Set((allLocations||[]).map(l=>l.client_id));
     const due = scheduled.filter(r=>scheduledForMe(r) && !r.visits?.length && !r.completed_externally_on && r.due_date<=reminderEnd());
 
     body += `<div class="card"><h3>${tr("الصيانات الوقائية المطلوبة مني")}</h3>
       ${due.length?`<div class="list" style="margin-top:10px">${due.map(r=>{
         const state = scheduleState(r);
+        const hasKitchens = clientsWithKitchens.has(r.contracts.client_id);
+        const startAction = hasKitchens ? `location.hash='#/client/${r.contracts.client_id}'` : `startVisit('${r.contracts.client_id}','${r.id}')`;
         return `<div class="item schedule-item">
           <span class="edge" style="background:var(${state.tone==="danger"?"--down":state.tone==="warning"?"--maint":"--brand"})"></span>
           <span class="body"><span class="t">${esc(r.contracts.clients.name_ar)}</span>
           <span class="s">${fmt(r.due_date)} · ${tr(state.label)}</span></span>
           <div class="row"><button class="btn quiet sm" onclick="previewScheduleAssets('${r.id}')">${tr("عرض الأجهزة")}</button>
-          <button class="btn sm" onclick="startVisit('${r.contracts.client_id}','${r.id}')">${tr("ابدأ")}</button></div></div>`;
+          <button class="btn sm" onclick="${startAction}">${hasKitchens?tr("اختر المطبخ"):tr("ابدأ")}</button></div></div>`;
       }).join("")}</div>`
         : `<p class="empty">${tr("لا توجد صيانات وقائية مستحقة قريباً.")}</p>`}</div>`;
 
