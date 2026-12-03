@@ -1187,6 +1187,35 @@ async function loadVisit(id){
   return {v,assets,items};
 }
 
+function renderMosaicHTML(assets, done){
+  return assets.map(a=>{const it=done.get(a.id);
+    return `<i style="background:${it?`var(${stateOf(it.condition).v})`:"#CBD5E1"}"></i>`}).join("");
+}
+function renderDeviceListHTML(assets, done){
+  return assets.map(a=>{ const it=done.get(a.id); const s=it?stateOf(it.condition):null;
+    return `<button class="item" onclick="openAsset('${a.id}')">
+      <span class="edge" style="background:${s?`var(${s.v})`:"#CBD5E1"}"></span>
+      ${a.base_photo_url?`<img class="thumb" src="${a.base_photo_url}" style="cursor:pointer" onclick="event.stopPropagation();openPhotoViewer('${a.base_photo_url}')">`:""}
+      <span class="body"><span class="t">${esc(assetName(a))}</span>
+      <span class="s">${esc(a.asset_no)} ${assetLocation(a)?"· "+esc(assetLocation(a)):""}</span></span>
+      <span class="muted" style="font-size:12.5px">${it?tr(esc(it.condition)):tr("لم يُفحص")}</span></button>`;
+  }).join("");
+}
+function refreshVisitProgress(){
+  const assets = window._assets, v = window._v;
+  if(!assets || !v || v.visit_type==="emergency") return;
+  const done = new Map(window._items.map(i=>[i.asset_id,i]));
+  const pct = assets.length ? Math.round(done.size/assets.length*100) : 0;
+  const counterEl = $("#visitCounterPill");
+  if(counterEl) counterEl.textContent = done.size+tr(" من ")+assets.length;
+  const mosaicEl = $("#visitMosaic");
+  if(mosaicEl) mosaicEl.innerHTML = renderMosaicHTML(assets, done);
+  const railFillEl = $("#visitRailFill");
+  if(railFillEl) railFillEl.style.width = pct+"%";
+  const listEl = $("#visitDeviceList");
+  if(listEl) listEl.innerHTML = renderDeviceListHTML(assets, done);
+}
+
 async function visitPage(id){
   const {v,assets:allAssets,items} = await loadVisit(id);
   const isEmergency = v.visit_type==="emergency";
@@ -1198,7 +1227,7 @@ async function visitPage(id){
   const readOnly = !canEditVisit(v);
 
   let body = `<div class="spread" style="margin-bottom:12px">${back(me.role==="technician"?"#/":"#/client/"+v.client_id)}
-    <span class="pill">${isEmergency?tr("⚡ طارئة"):done.size+tr(" من ")+assets.length}</span></div>`;
+    <span class="pill" id="visitCounterPill">${isEmergency?tr("⚡ طارئة"):done.size+tr(" من ")+assets.length}</span></div>`;
 
   if(isEmergency) body += `<div class="card" style="border-color:var(--parts)">
     <h3 style="color:var(--parts)">${tr("⚡ طلب صيانة طارئة")}</h3>
@@ -1214,9 +1243,8 @@ async function visitPage(id){
     <p class="muted">${tr("زيارة ")}${fmt(v.visit_date)} · ${tr("بدأت ")}${time(v.check_in)}</p>
     <div class="row">${(v.team||[]).map(t=>`<span class="pill">${esc(t.full_name)}</span>`).join("")}
       ${canAddHelper?`<button class="btn quiet sm" onclick="addVisitHelper('${v.id}')">${needsAssignment?tr("تكليف فني"):tr("+ إضافة فني للمساعدة")}</button>`:""}</div>
-    <div class="mosaic">${assets.map(a=>{const it=done.get(a.id);
-      return `<i style="background:${it?`var(${stateOf(it.condition).v})`:"#CBD5E1"}"></i>`}).join("")}</div>
-    <div class="rail"><span style="width:${pct}%"></span></div>
+    <div class="mosaic" id="visitMosaic">${renderMosaicHTML(assets, done)}</div>
+    <div class="rail"><span id="visitRailFill" style="width:${pct}%"></span></div>
     ${me.role!=="client"?`<div class="row" style="margin-top:10px;flex-wrap:wrap">
       <span class="pill">${tr("تذكرة CRM: ")}${esc(v.crm_ticket_no||"—")}</span>
       ${v.quote_url?`<a class="pill" href="${v.quote_url}" target="_blank" rel="noopener">${tr("عرض السعر ↗")}</a>`:""}
@@ -1227,15 +1255,8 @@ async function visitPage(id){
     <button class="btn ghost sm" onclick="toggleScan()">${tr("فتح الكاميرا")}</button></div>
     <div id="reader" style="margin-top:10px"></div></div>`;
 
-  body += `<div class="card"><h3>${tr("الأجهزة")}</h3><div class="list" style="margin-top:10px">
-    ${assets.map(a=>{ const it=done.get(a.id); const s=it?stateOf(it.condition):null;
-      return `<button class="item" onclick="openAsset('${a.id}')">
-        <span class="edge" style="background:${s?`var(${s.v})`:"#CBD5E1"}"></span>
-        ${a.base_photo_url?`<img class="thumb" src="${a.base_photo_url}" style="cursor:pointer" onclick="event.stopPropagation();openPhotoViewer('${a.base_photo_url}')">`:""}
-        <span class="body"><span class="t">${esc(assetName(a))}</span>
-        <span class="s">${esc(a.asset_no)} ${assetLocation(a)?"· "+esc(assetLocation(a)):""}</span></span>
-        <span class="muted" style="font-size:12.5px">${it?tr(esc(it.condition)):tr("لم يُفحص")}</span></button>`;
-    }).join("")}</div></div>`;
+  body += `<div class="card"><h3>${tr("الأجهزة")}</h3><div class="list" id="visitDeviceList" style="margin-top:10px">
+    ${renderDeviceListHTML(assets, done)}</div></div>`;
 
   const bar = readOnly ? "" :
     (isEmergency ? `<button class="btn" onclick="finishVisit()">${tr("إنهاء الطلب")}</button>`
@@ -1693,16 +1714,21 @@ async function saveItem(){
   }
   window._savingItem=true;
   const btn=$('#saveItemButton'); if(btn){btn.disabled=true;btn.textContent=tr('جارٍ الحفظ…');}
-  const scrollY = window.scrollY;
   try{
     const {data:savedItemId,error} = await sb.rpc('save_visit_item', {p_visit_id:window._v.id,p_asset_id:d.assetId,
       p_condition:d.condition,p_notes:d.notes,p_parts:d.parts,
       p_photos:d.photos.map(p=>({url:p.url,type:p.type,phash:p.phash||null,hidden:!!p.hidden}))});
     if(error) throw error;
+    // نحدّث القائمة محلياً ونرسم الشريط/العداد/الجهاز فقط، بدل إعادة بناء الصفحة
+    // كاملة عبر route() — هذا ما كان يرجّع الفني لأعلى الصفحة بعد كل حفظ.
+    const savedItem = { id: savedItemId||d.itemId, asset_id: d.assetId, condition: d.condition,
+      technician_notes: d.notes, parts_needed_text: d.parts,
+      photos: d.photos.map(p=>({url:p.url,type:p.type,phash:p.phash||null,hidden:!!p.hidden})) };
+    const idx = window._items.findIndex(i=>i.asset_id===d.assetId);
+    if(idx>=0) window._items[idx] = {...window._items[idx], ...savedItem}; else window._items.push(savedItem);
     closeSheet();toast(tr('حُفظ الفحص والصور بنجاح'));
     if(savedItemId) translateItemAsync(savedItemId,d.notes,d.parts);
-    await route();
-    window.scrollTo(0, scrollY);
+    refreshVisitProgress();
   }catch(e){toast(tr('تعذر الحفظ. بياناتك ما زالت هنا: ')+e.message,5000);}
   finally{window._savingItem=false;if(btn){btn.disabled=false;btn.textContent=tr('حفظ الجهاز');}}
 }
