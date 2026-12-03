@@ -594,7 +594,7 @@ async function homePage(){
       ${myOpen.length?`<div class="list" style="margin-top:10px">${myOpen.map(v=>`
         <button class="item" onclick="location.hash='#/visit/${v.id}'">
           <span class="edge" style="background:${v.visit_type==="emergency"?"var(--down)":"var(--brand)"}"></span>
-          <span class="body"><span class="t">${v.visit_type==="emergency"?tr("⚡ طارئة — "):""}${esc(v.clients?.name_ar||"")}</span>
+          <span class="body"><span class="t">${v.visit_type==="emergency"?tr("⚡ طارئة — "):""}${esc(v.clients?.name_ar||"")}${v.location?.name?" · "+esc(v.location.name):""}</span>
           <span class="s">${v.visit_type==="emergency"?esc(v.target_asset?.name_ar||"")+" · ":""}${v.status==="rejected"?tr("أُعيدت للتعديل"):tr("قيد التنفيذ")}</span></span>
           <span class="pill">${tr("متابعة")}</span></button>`).join("")}</div>`
         : `<p class="empty">${tr("لا توجد مهام مفتوحة حالياً.")}</p>`}</div>`;
@@ -740,7 +740,7 @@ async function clientVisitsPage(selectedClientId){
 
   const c = list.find(x=>x.id===clientId);
   const {data:visits=[]} = await sb.from("visits")
-    .select("id,visit_date,visit_type,report_no,status")
+    .select("id,visit_date,visit_type,report_no,status,locations(name)")
     .eq("client_id",clientId).eq("status","approved")
     .order("visit_date",{ascending:false}).limit(200);
   const backLink = list.length>1 ? `<a class="btn ghost sm" href="#/myvisits">${tr("كل منشآتك")}</a>` : "";
@@ -750,7 +750,7 @@ async function clientVisitsPage(selectedClientId){
     <p class="muted">${tr("كل الزيارات المعتمدة لهذه المنشأة، مع رابط تقرير كل زيارة.")}</p>
     ${visits.length?`<div class="list" style="margin-top:14px">${visits.map(v=>
       `<a class="item" href="#/report/${v.id}"><span class="body">
-        <span class="t">${typeLabel(v)}${v.report_no?" · "+esc(v.report_no):""}</span>
+        <span class="t">${typeLabel(v)}${v.report_no?" · "+esc(v.report_no):""}${v.locations?.name?" · "+esc(v.locations.name):""}</span>
         <span class="s">${fmt(v.visit_date)}</span>
       </span><span class="muted">${tr("عرض التقرير")}</span></a>`).join("")}</div>`
       : `<p class="empty">${tr("لا توجد زيارات معتمدة بعد.")}</p>`}</div>`;
@@ -813,14 +813,14 @@ function exportParts(){
 
 /* ---------------------- صفحة العميل ---------------------- */
 async function clientPage(id){
-  if(me.role==="technician"){ toast("هذه الصفحة لإدارة العميل، متاحة للمشرف فقط"); return location.hash="#/"; }
   const {data:c} = await sb.from("clients").select("*").eq("id",id).single();
   if(!c) return toast("العميل غير موجود");
   const {data:assets=[]} = await sb.from("assets").select("*").eq("client_id",id).eq("active",true).order("asset_no");
-  const {data:allVisits=[]} = await sb.from("visits").select("*").eq("client_id",id).order("visit_date",{ascending:false}).limit(300);
+  const {data:locations=[]} = await sb.from("locations").select("*").eq("client_id",id).order("name");
+  const {data:allVisits=[]} = await sb.from("visits").select("*,locations(name)").eq("client_id",id).order("visit_date",{ascending:false}).limit(300);
   const showAllVisits = window._clientShowAllVisits===true;
   const visits = showAllVisits ? allVisits : allVisits.slice(0,12);
-  window._client = c; window._assets = assets;
+  window._client = c; window._assets = assets; window._locations = locations;
 
   const byCat = CATS.map(k=>[k,assets.filter(a=>a.category===k).length]).filter(x=>x[1]);
   const staff = me.role!=="client";
@@ -839,18 +839,37 @@ async function clientPage(id){
     <div class="row" style="margin-top:8px">${byCat.map(([k,n])=>`<span class="pill">${k} ${n}</span>`).join("")}
       <span class="pill">الإجمالي ${assets.length}</span></div></div>`;
 
+  if(staff && (isSup || locations.length)){
+    const unclassifiedCount = assets.filter(a=>!a.location_id).length;
+    body += `<div class="card"><div class="spread"><h3>المطابخ</h3>
+      ${isSup?`<button class="btn quiet sm" onclick="addKitchen()">+ إضافة مطبخ</button>`:""}</div>
+      ${locations.length?`<div class="list" style="margin-top:10px">${locations.map(l=>{
+        const count = assets.filter(a=>a.location_id===l.id).length;
+        return `<div class="item"><span class="edge" style="background:var(--brand)"></span>
+        <span class="body"><span class="t">${esc(l.name)}</span><span class="s">${count} جهاز</span></span>
+        <button class="btn quiet sm" onclick="startAdHocVisit('${id}','${l.id}')">ابدأ زيارة صيانة وقائية</button>
+        ${isSup?`<button class="btn quiet sm" onclick="editKitchen('${l.id}')" title="تعديل">✏️</button>
+        <button class="btn quiet sm" style="color:var(--down)" onclick="deleteKitchen('${l.id}')" title="حذف">🗑</button>`:""}
+        </div>`;}).join("")}
+        ${unclassifiedCount?`<div class="item"><span class="edge" style="background:#CBD5E1"></span>
+        <span class="body"><span class="t">غير مصنّف</span><span class="s">${unclassifiedCount} جهاز بدون مطبخ محدد</span></span>
+        <button class="btn quiet sm" onclick="startAdHocVisit('${id}',null)">ابدأ زيارة صيانة وقائية</button></div>`:""}
+        </div>` : `<p class="empty">لا توجد مطابخ بعد. أضف مطبخاً لتقسيم الأجهزة وبدء الزيارات لكل مطبخ على حدة.</p>`}</div>`;
+  }
+
   body += `<div class="card"><div class="spread"><h3>الأجهزة</h3>
       ${staff?`<button class="btn quiet sm" onclick="addAsset()">إضافة جهاز</button>`:""}</div>
-    ${assets.length?`<div class="list" style="margin-top:10px">${assets.map(a=>`
-      <div class="item"><span class="edge" style="background:var(--brand)"></span>
+    ${assets.length?`<div class="list" style="margin-top:10px">${assets.map(a=>{
+      const kitchenName = a.location_id ? locations.find(l=>l.id===a.location_id)?.name : null;
+      return `<div class="item"><span class="edge" style="background:var(--brand)"></span>
         ${a.base_photo_url?`<img class="thumb" src="${a.base_photo_url}" alt="" style="cursor:pointer" onclick="event.stopPropagation();openPhotoViewer('${a.base_photo_url}')">`:""}
         <span class="body"><span class="t">${esc(a.name_ar)}</span>
-        <span class="s">${esc(a.asset_no)} · ${esc(a.category)} ${a.brand?"· "+esc(a.brand):""} ${a.location_text?"· "+esc(a.location_text):""}</span></span>
+        <span class="s">${esc(a.asset_no)} · ${esc(a.category)} ${a.brand?"· "+esc(a.brand):""} ${kitchenName?"· "+esc(kitchenName):""} ${a.location_text?"· "+esc(a.location_text):""}</span></span>
         ${staff?`<button class="btn quiet sm" onclick="uploadAssetPhoto('${a.id}')" title="الصورة المرجعية">📷</button>`:""}
         ${isSup?`<button class="btn quiet sm" onclick="editAsset('${a.id}')" title="تعديل">✏️</button>
         <button class="btn quiet sm" onclick="requestEmergency('${a.id}')" title="طلب صيانة طارئة">⚡</button>
         <button class="btn quiet sm" style="color:var(--down)" onclick="deleteAssetWithReason('${a.id}')" title="حذف">🗑</button>`:""}
-      </div>`).join("")}</div>` : `<p class="empty">لا توجد أجهزة. ابدأ باستيراد ملف Excel.</p>`}</div>`;
+      </div>`;}).join("")}</div>` : `<p class="empty">لا توجد أجهزة. ابدأ باستيراد ملف Excel.</p>`}</div>`;
 
   body += `<div class="card"><div class="spread"><h3>الزيارات</h3>
     ${!showAllVisits&&allVisits.length>12?`<a href="#" onclick="window._clientShowAllVisits=true;route();return false">إظهار كل الزيارات (${allVisits.length})</a>`
@@ -860,7 +879,7 @@ async function clientPage(id){
                 approved:["معتمدة","--ok"],rejected:["مُعادة للفني","--down"]}[v.status];
       const target = v.status==="approved" ? `#/report/${v.id}`
         : (me.role==="supervisor" && v.status==="submitted" ? `#/review/${v.id}` : `#/visit/${v.id}`);
-      const label = (v.visit_type==="emergency"?"⚡ طارئة — ":"")+"زيارة "+fmt(v.visit_date);
+      const label = (v.visit_type==="emergency"?"⚡ طارئة — ":"")+"زيارة "+fmt(v.visit_date)+(v.locations?.name?" · "+v.locations.name:"");
       return `<div class="item">
         <span class="edge" style="background:var(${st[1]})"></span>
         <span class="body" style="cursor:pointer" onclick="location.hash='${target}'"><span class="t">${label}</span>
@@ -871,18 +890,81 @@ async function clientPage(id){
         </div>`;}).join("")}</div>`
       : `<p class="empty">لا توجد زيارات.</p>`}</div>`;
 
-  const bar = staff && assets.length ? `<button class="btn" onclick="startVisit('${id}')">بدء زيارة جديدة</button>` : "";
+  const bar = staff && assets.length && !locations.length ? `<button class="btn" onclick="startAdHocVisit('${id}',null)">بدء زيارة جديدة</button>` : "";
   shell(c.name_ar, body, bar);
 }
 
+/* ---------------------- المطابخ (مواقع فرعية داخل المنشأة) ---------------------- */
+async function startAdHocVisit(clientId, locationId){
+  if(me.role==="supervisor"){
+    const {data:techs=[]} = await sb.from("profiles").select("id,full_name")
+      .eq("role","technician").eq("branch",me.branch).eq("active",true).order("full_name");
+    if(!techs.length) return toast("لا يوجد فنيون مفعّلون مسجَّلون بفرعك");
+    window._adhocStart = {clientId, locationId};
+    openSheet(`
+      <div class="spread"><h3>بدء زيارة صيانة وقائية</h3><button class="btn quiet sm" onclick="closeSheet()">إغلاق</button></div>
+      <label>الفني المكلَّف</label>
+      <select id="adhocTech">${techs.map(t=>`<option value="${t.id}">${esc(t.full_name)}</option>`).join("")}</select>
+      <div style="height:16px"></div>
+      <button class="btn" style="width:100%" onclick="confirmStartAdHocVisit()">بدء الزيارة</button>
+    `);
+    return;
+  }
+  const {data,error} = await sb.rpc("start_preventive_visit",{p_client_id:clientId,p_location_id:locationId});
+  if(error) return toast(tr("تعذر بدء الزيارة: ")+error.message);
+  location.hash = "#/visit/"+data;
+}
+async function confirmStartAdHocVisit(){
+  const {clientId, locationId} = window._adhocStart||{};
+  const technicianId = $("#adhocTech")?.value;
+  const {data,error} = await sb.rpc("start_preventive_visit",
+    {p_client_id:clientId, p_location_id:locationId, p_technician_ids: technicianId?[technicianId]:null});
+  if(error) return toast(tr("تعذر بدء الزيارة: ")+error.message);
+  closeSheet(); location.hash = "#/visit/"+data;
+}
+function addKitchen(){
+  const c = window._client; if(!c) return;
+  const name = prompt("اسم المطبخ"); if(!name || !name.trim()) return;
+  sb.from("locations").insert({client_id:c.id,name:name.trim()}).then(({error})=>{
+    if(error) return toast(error.code==="23505" ? "يوجد مطبخ بهذا الاسم مسبقاً" : "تعذر الحفظ: "+error.message);
+    route();
+  });
+}
+function editKitchen(locId){
+  const l = (window._locations||[]).find(x=>x.id===locId); if(!l) return;
+  const name = prompt("اسم المطبخ", l.name); if(!name || !name.trim()) return;
+  sb.from("locations").update({name:name.trim()}).eq("id",locId).then(({error})=>{
+    if(error) return toast(error.code==="23505" ? "يوجد مطبخ بهذا الاسم مسبقاً" : "تعذر الحفظ: "+error.message);
+    route();
+  });
+}
+function deleteKitchen(locId){
+  if(!confirm("سيُحذف هذا المطبخ. الأجهزة المرتبطة به ستصبح بلا تصنيف ولن تُحذف. متابعة؟")) return;
+  sb.from("locations").delete().eq("id",locId).then(({error})=>{
+    if(error) return toast(error.code==="23503" ? "لا يمكن حذف هذا المطبخ لارتباطه بزيارات سابقة" : "تعذر الحذف: "+error.message);
+    toast("تم حذف المطبخ"); route();
+  });
+}
+
+function pickKitchen(currentId){
+  const kitchens = window._locations||[];
+  if(!kitchens.length) return currentId||null;
+  const current = kitchens.find(k=>k.id===currentId);
+  const listTxt = kitchens.map((k,i)=>`${i+1}) ${k.name}`).join("\n");
+  const pick = prompt(tr("اختر رقم المطبخ:\n")+listTxt+tr("\n(اترك الحقل فارغاً لعدم التصنيف)"), current?String(kitchens.indexOf(current)+1):"");
+  if(pick===null) return currentId||null;
+  const idx = parseInt(pick,10);
+  return (!isNaN(idx) && kitchens[idx-1]) ? kitchens[idx-1].id : null;
+}
 async function addAsset(){
   const c = window._client;
   const name = prompt(tr("اسم الجهاز")); if(!name) return;
   const asset_no = prompt(tr("رقم الأصل"))||("NEW-"+Date.now().toString().slice(-5));
   const category = prompt(tr("التصنيف: ")+CATS.join(" / "))||"أخرى";
   const location_text = prompt(tr("الموقع داخل المنشأة"))||"";
+  const location_id = window._addAssetInVisit ? (window._addAssetDefaultLocation||null) : pickKitchen(null);
   const {error} = await sb.from("assets").insert({client_id:c.id,name_ar:name,asset_no,
-    category:CATS.includes(category)?category:"أخرى",location_text,field_added:me.role==="technician"});
+    category:CATS.includes(category)?category:"أخرى",location_text,location_id,field_added:me.role==="technician"});
   if(error) return toast(tr("تعذر الحفظ: ")+error.message);
   route();
 }
@@ -917,10 +999,11 @@ async function editAsset(assetId){
   const model = prompt("الموديل", a.model||"") ?? (a.model||"");
   const serial_no = prompt("الرقم التسلسلي", a.serial_no||"") ?? (a.serial_no||"");
   const location_text = prompt("الموقع داخل المنشأة", a.location_text||"") ?? (a.location_text||"");
+  const location_id = pickKitchen(a.location_id);
   const {error} = await sb.from("assets").update({
     name_ar, asset_no, category: CATS.includes(category)?category:a.category,
     brand: dedupPhrase(brand)||null, model: dedupPhrase(model)||null, serial_no: serial_no||null, location_text: location_text||null,
-    name_ar_auto: false
+    location_id, name_ar_auto: false
   }).eq("id",assetId);
   if(error) return toast("تعذر الحفظ: "+error.message);
   toast("تم تحديث بيانات الجهاز"); route();
@@ -1011,14 +1094,15 @@ function importExcel(){
     const pick = (...keys)=>cols.find(c=>keys.some(k=>c.includes(k)))||"";
     const map = {name:pick("اسم الجهاز","الجهاز","Equipment","Name"), no:pick("رقم الأصل","الأصل","Asset","Tag","م"),
       brand:pick("الماركة","Brand","Make"), model:pick("الموديل","Model"),
-      serial:pick("التسلسلي","السيريال","Serial"), loc:pick("الموقع","Location"), cat:pick("التصنيف","النوع","Category")};
+      serial:pick("التسلسلي","السيريال","Serial"), loc:pick("الموقع","Location"), cat:pick("التصنيف","النوع","Category"),
+      kitchen:pick("المطبخ","Kitchen")};
     const sel = k => `<select id="m_${k}">${["",...cols].map(c=>`<option ${c===map[k]?"selected":""}>${esc(c)}</option>`).join("")}</select>`;
     openSheet(`<h3>استيراد ${rows.length} صفاً</h3>
       <p class="muted">طابق أعمدة ملفك بحقول النظام. اسم الجهاز ورقم الأصل مطلوبان.</p>
       <label>اسم الجهاز</label>${sel("name")}<label>رقم الأصل</label>${sel("no")}
       <div class="grid2"><div><label>الماركة</label>${sel("brand")}</div><div><label>الموديل</label>${sel("model")}</div></div>
       <div class="grid2"><div><label>الرقم التسلسلي</label>${sel("serial")}</div><div><label>الموقع</label>${sel("loc")}</div></div>
-      <label>التصنيف</label>${sel("cat")}
+      <div class="grid2"><div><label>التصنيف</label>${sel("cat")}</div><div><label>المطبخ (اختياري — يُنشأ تلقائياً إن لم يكن موجوداً)</label>${sel("kitchen")}</div></div>
       <div style="height:16px"></div>
       <div class="row"><button class="btn" onclick="runImport()">استيراد</button>
       <button class="btn quiet" onclick="closeSheet()">إلغاء</button></div>`);
@@ -1031,10 +1115,22 @@ async function runImport(){
   const [name,no] = [g("name"),g("no")];
   if(!name||!no) return toast("حدد عمودَي اسم الجهاز ورقم الأصل");
   const cid = window._client.id;
+  const kitchenCol = g("kitchen");
+  const kitchenMap = new Map((window._locations||[]).map(l=>[l.name,l.id]));
+  if(kitchenCol){
+    const names = [...new Set(window._rows.map(r=>String(r[kitchenCol]||"").trim()).filter(Boolean))];
+    const missing = names.filter(n=>!kitchenMap.has(n));
+    if(missing.length){
+      const {data:created, error:kErr} = await sb.from("locations").insert(missing.map(n=>({client_id:cid,name:n}))).select("id,name");
+      if(kErr) return toast("تعذر إنشاء المطابخ: "+kErr.message);
+      created.forEach(l=>kitchenMap.set(l.name,l.id));
+    }
+  }
   const recs = window._rows.map(r=>({
     client_id:cid, name_ar:String(r[name]||"").trim(), asset_no:String(r[no]||"").trim(),
     brand:g("brand")?String(r[g("brand")]||""):null, model:g("model")?String(r[g("model")]||""):null,
     serial_no:g("serial")?String(r[g("serial")]||""):null, location_text:g("loc")?String(r[g("loc")]||""):null,
+    location_id: kitchenCol ? (kitchenMap.get(String(r[kitchenCol]||"").trim())||null) : null,
     category:(()=>{const v=g("cat")?String(r[g("cat")]||""):""; return CATS.find(c=>v.includes(c))||"أخرى";})()
   })).filter(r=>r.name_ar && r.asset_no);
   if(!recs.length) return toast("لا توجد صفوف صالحة");
@@ -1077,7 +1173,7 @@ async function startVisit(clientId, scheduleId=null){
 }
 
 async function loadVisit(id){
-  const {data:v} = await sb.from("visits").select("*,clients(*)").eq("id",id).single();
+  const {data:v} = await sb.from("visits").select("*,clients(*),locations(name)").eq("id",id).single();
   if(!v)throw new Error(tr("الزيارة غير موجودة"));
   const {data:team,error:teamError}=await sb.rpc("visit_team",{p_visit_id:id});
   if(teamError)throw teamError;v.team=team||[];
@@ -1089,7 +1185,8 @@ async function loadVisit(id){
 async function visitPage(id){
   const {v,assets:allAssets,items} = await loadVisit(id);
   const isEmergency = v.visit_type==="emergency";
-  const assets = isEmergency ? allAssets.filter(a=>a.id===v.target_asset_id) : allAssets.filter(a=>a.active||items.some(i=>i.asset_id===a.id));
+  const assets = isEmergency ? allAssets.filter(a=>a.id===v.target_asset_id)
+    : allAssets.filter(a=>(a.active||items.some(i=>i.asset_id===a.id)) && (!v.location_id || a.location_id===v.location_id));
   window._v = v; window._assets = assets; window._items = items;
   const done = new Map(items.map(i=>[i.asset_id,i]));
   const pct = assets.length ? Math.round(done.size/assets.length*100) : 0;
@@ -1108,7 +1205,7 @@ async function visitPage(id){
   const needsAssignment = isEmergency && !v.technician_id; // طلب طارئة من العميل، ما زال بلا فني
   const canAddHelper = !readOnly && (!isEmergency || needsAssignment) && (me.role==="supervisor" || v.team.some(t=>t.technician_id===me.id));
   const canEditCrm = me.role==="supervisor"; // الفني لا يتعامل مع تذكرة CRM ولا عرض السعر — هذا للمشرف فقط
-  body += `<div class="card"><h3>${esc(v.clients.name_ar)}</h3>
+  body += `<div class="card"><h3>${esc(v.clients.name_ar)}${v.locations?.name?` · ${esc(v.locations.name)}`:""}</h3>
     <p class="muted">${tr("زيارة ")}${fmt(v.visit_date)} · ${tr("بدأت ")}${time(v.check_in)}</p>
     <div class="row">${(v.team||[]).map(t=>`<span class="pill">${esc(t.full_name)}</span>`).join("")}
       ${canAddHelper?`<button class="btn quiet sm" onclick="addVisitHelper('${v.id}')">${needsAssignment?tr("تكليف فني"):tr("+ إضافة فني للمساعدة")}</button>`:""}</div>
@@ -1163,7 +1260,13 @@ async function toggleScan(){
   }catch(e){ scanner=null; toast(tr("تعذر فتح الكاميرا. اختر الجهاز من القائمة.")); }
 }
 
-async function addAssetInVisit(){ window._client = window._v.clients; await addAsset(); location.hash="#/visit/"+window._v.id; route(); }
+async function addAssetInVisit(){
+  window._client = window._v.clients;
+  window._addAssetInVisit = true; window._addAssetDefaultLocation = window._v.location_id||null;
+  await addAsset();
+  window._addAssetInVisit = false;
+  location.hash="#/visit/"+window._v.id; route();
+}
 
 /* ---------------------- إضافة فني للمساعدة بزيارة جارية ---------------------- */
 async function addVisitHelper(visitId){
@@ -1943,8 +2046,8 @@ async function reportPage(id){
       <div style="flex:1">
         <h2 style="margin:0" data-lang="ar">${v.visit_type==="emergency"?"تقرير صيانة طارئة":"تقرير زيارة صيانة وقائية"}</h2>
         <h2 style="margin:0;display:none" data-lang="en" dir="ltr">${v.visit_type==="emergency"?"Emergency Maintenance Report":"Preventive Maintenance Visit Report"}</h2>
-        <div style="margin-top:6px;font-weight:600" data-lang="ar">${esc(v.clients.name_ar)}</div>
-        <div style="margin-top:6px;font-weight:600;display:none" data-lang="en" dir="ltr">${esc(v.clients.name_en||v.clients.name_ar||"")}</div>
+        <div style="margin-top:6px;font-weight:600" data-lang="ar">${esc(v.clients.name_ar)}${v.locations?.name?" — "+esc(v.locations.name):""}</div>
+        <div style="margin-top:6px;font-weight:600;display:none" data-lang="en" dir="ltr">${esc(v.clients.name_en||v.clients.name_ar||"")}${v.locations?.name?" — "+esc(v.locations.name):""}</div>
       </div>
       <div style="text-align:end;font-size:12px">
         <div><b>${v.report_no?esc(v.report_no):`<span data-lang="ar">مسودة</span><span data-lang="en" dir="ltr" style="display:none">Draft</span>`}</b></div>
