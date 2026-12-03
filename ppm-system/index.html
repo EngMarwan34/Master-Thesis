@@ -1693,6 +1693,7 @@ async function saveItem(){
   }
   window._savingItem=true;
   const btn=$('#saveItemButton'); if(btn){btn.disabled=true;btn.textContent=tr('جارٍ الحفظ…');}
+  const scrollY = window.scrollY;
   try{
     const {data:savedItemId,error} = await sb.rpc('save_visit_item', {p_visit_id:window._v.id,p_asset_id:d.assetId,
       p_condition:d.condition,p_notes:d.notes,p_parts:d.parts,
@@ -1701,6 +1702,7 @@ async function saveItem(){
     closeSheet();toast(tr('حُفظ الفحص والصور بنجاح'));
     if(savedItemId) translateItemAsync(savedItemId,d.notes,d.parts);
     await route();
+    window.scrollTo(0, scrollY);
   }catch(e){toast(tr('تعذر الحفظ. بياناتك ما زالت هنا: ')+e.message,5000);}
   finally{window._savingItem=false;if(btn){btn.disabled=false;btn.textContent=tr('حفظ الجهاز');}}
 }
