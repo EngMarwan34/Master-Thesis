@@ -282,6 +282,8 @@ const TR = {
   "أُعيدت الزيارة للتعديل":"Visit sent back for changes","بدأت ":"started ",
   "تذكرة CRM: ":"CRM ticket: ","عرض السعر ↗":"Quote ↗","مسح ملصق الجهاز":"Scan device label",
   "فتح الكاميرا":"Open camera","الأجهزة":"Devices","لم يُفحص":"Not inspected",
+  "الفلاش":"Flash","الفلاش: مفعّل":"Flash: on","الفلاش: مطفأ":"Flash: off",
+  "جهاز الكاميرا لا يدعم الفلاش":"This camera does not support flash",
   "إنهاء الطلب":"Finish request","جهاز غير مسجّل":"Unregistered device","إنهاء الزيارة":"Finish visit",
   "صيانة طارئة":"Emergency maintenance","زيارة صيانة وقائية":"Preventive maintenance visit",
   "سليم":"Good","يحتاج صيانة":"Needs maintenance","يحتاج قطع غيار":"Needs spare parts",
@@ -1602,18 +1604,39 @@ function captureFromCamera(opts={}){
       <video id="camVideo" autoplay playsinline muted style="flex:1;width:100%;min-height:0;object-fit:cover;background:#000"></video>
       <div style="display:flex;gap:10px;padding:16px;background:#000;flex-wrap:wrap">
         <button id="camCancel" class="btn quiet" style="flex:1">${tr("إلغاء")}</button>
+        <button id="camFlash" class="btn quiet" style="flex:1;display:none">💡 ${tr("الفلاش: مطفأ")}</button>
         <button id="camGallery" class="btn quiet" style="flex:1">${multiple?tr("اختر من المعرض (عدة صور)"):tr("اختر من المعرض")}</button>
         <button id="camShoot" class="btn" style="flex:2">${tr("التقط الصورة")}</button>
       </div></div>`;
     document.body.appendChild(overlay);
-    let stream=null, settled=false;
-    const cleanup=()=>{ stream?.getTracks().forEach(t=>t.stop()); overlay.remove(); };
+    let stream=null, settled=false, torchTrack=null, torchOn=false;
+    const cleanup=()=>{
+      try{ if(torchTrack&&torchOn) torchTrack.applyConstraints({advanced:[{torch:false}]}); }catch(e){}
+      stream?.getTracks().forEach(t=>t.stop()); overlay.remove();
+    };
     const finish=(fn,arg)=>{ if(settled)return; settled=true; cleanup(); fn(arg); };
     overlay.querySelector("#camCancel").onclick=()=>finish(reject,new Error("cancelled"));
     overlay.querySelector("#camGallery").onclick=()=>finish(()=>{ pickPhotoFiles(multiple).then(resolve,reject); });
+    const flashBtn=overlay.querySelector("#camFlash");
+    flashBtn.onclick=async()=>{
+      if(!torchTrack) return;
+      try{
+        torchOn=!torchOn;
+        await torchTrack.applyConstraints({advanced:[{torch:torchOn}]});
+        flashBtn.innerHTML="💡 "+tr(torchOn?"الفلاش: مفعّل":"الفلاش: مطفأ");
+        flashBtn.classList.toggle("btn",torchOn);
+        flashBtn.classList.toggle("quiet",!torchOn);
+      }catch(e){ torchOn=!torchOn; toast(tr("جهاز الكاميرا لا يدعم الفلاش")); }
+    };
     navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}).then(s=>{
       if(settled){ s.getTracks().forEach(t=>t.stop()); return; }
       stream=s; overlay.querySelector("#camVideo").srcObject=s;
+      // زر الفلاش يظهر فقط إن كانت الكاميرا تدعم torch (غالباً الكاميرا الخلفية على أندرويد/كروم)
+      try{
+        const track=s.getVideoTracks()[0];
+        const caps=track?.getCapabilities?.();
+        if(caps&&caps.torch){ torchTrack=track; flashBtn.style.display=""; }
+      }catch(e){}
     }).catch(e=>finish(reject,e));
     overlay.querySelector("#camShoot").onclick=()=>{
       const video=overlay.querySelector("#camVideo");
