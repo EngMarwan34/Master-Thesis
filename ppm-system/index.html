@@ -477,7 +477,10 @@ const TR = {
   "النوع: فندق / مستشفى / مطعم":"Type: Hotel / Hospital / Restaurant","لا توجد بيانات للتصدير":"No data to export",
   "العميل غير موجود":"Client not found","ملصقات QR":"QR labels","استيراد Excel":"Import Excel","جدولة الوقائية":"Preventive schedule",
   "تعديل العميل":"Edit client","حذف العميل":"Delete client","الإجمالي":"Total",
-  "المطابخ":"Kitchens","+ إضافة مطبخ":"+ Add kitchen","ابدأ زيارة صيانة وقائية":"Start a preventive visit","تعديل":"Edit","حذف":"Delete",
+  "المطابخ":"Kitchens","مطابخ":"kitchens","لم تبدأ":"Not started",
+  "تعذر تحميل المطابخ: ":"Could not load kitchens: ","الصيانة الوقائية — اختر المطبخ":"Preventive maintenance — choose a kitchen",
+  "مطابخ الفندق":"Hotel kitchens","اكشف كل مطبخ على حدة — لكل مطبخ تقريره المنفصل.":"Inspect each kitchen separately — each kitchen has its own report.",
+  "+ إضافة مطبخ":"+ Add kitchen","ابدأ زيارة صيانة وقائية":"Start a preventive visit","تعديل":"Edit","حذف":"Delete",
   "غير مصنّف":"Unclassified","جهاز بدون مطبخ محدد":"devices with no kitchen set","لا توجد مطابخ بعد. أضف مطبخاً لتقسيم الأجهزة وبدء الزيارات لكل مطبخ على حدة.":"No kitchens yet. Add a kitchen to group devices and start visits per kitchen.",
   "الأجهزة":"Devices","إضافة جهاز":"Add device","الصورة المرجعية":"Reference photo","لا توجد أجهزة. ابدأ باستيراد ملف Excel.":"No devices. Start by importing an Excel file.",
   "الزيارات":"Visits","إظهار آخر ١٢ فقط":"Show last 12 only","مسودة":"Draft","معتمدة":"Approved","مُعادة للفني":"Returned to technician",
@@ -507,7 +510,7 @@ const TR = {
   "رقم التذكرة":"Ticket number","مثال: TCK-10234":"e.g. TCK-10234","عرض السعر (صورة أو PDF)":"Quote (image or PDF)","الملف الحالي ↗":"Current file ↗","لا يوجد ملف مرفق":"No file attached",
   "استبدال الملف":"Replace file","إرفاق ملف":"Attach file","الملف الجديد ↗":"New file ↗","تم رفع الملف — اضغط حفظ لإتمام الحفظ":"File uploaded — press Save to finish","تعذر رفع الملف: ":"Couldn't upload the file: ","تم حفظ بيانات CRM":"CRM details saved",
   /* ---- شاشة المراجعة ---- */
-  "من":"from","إلى":"to","التعليق المعتمد — عربي":"Approved comment — Arabic","(يظهر للعميل بالتقرير)":"(shown to the client in the report)",
+  "التعليق المعتمد — عربي":"Approved comment — Arabic","(يظهر للعميل بالتقرير)":"(shown to the client in the report)",
   "ترجمة عربي ← English":"Translate Arabic → English","حفظ التعليق فقط":"Save comment only",
   "هذا التعليق منفصل عن ملاحظات الفني لكل جهاز أدناه — اكتبه أو اتركه فاضياً لتعبّئته لاحقاً. الحفظ هنا لا يعتمد الزيارة.":"This comment is separate from the per-device technician notes below — write it or leave it empty to fill in later. Saving here does not approve the visit.",
   "البنود":"Items","✨ صحّح الكشف إملائياً بالذكاء الاصطناعي":"✨ Spell-check the report with AI","🌐 ترجمة / إعادة ترجمة الكل":"🌐 Translate / re-translate all",
@@ -836,13 +839,12 @@ async function homePage(){
       ${due.length?`<div class="list" style="margin-top:10px">${due.map(r=>{
         const state = scheduleState(r);
         const hasKitchens = clientsWithKitchens.has(r.contracts.client_id);
-        const startAction = hasKitchens ? `location.hash='#/client/${r.contracts.client_id}'` : `startVisit('${r.contracts.client_id}','${r.id}')`;
         return `<div class="item schedule-item">
           <span class="edge" style="background:var(${state.tone==="danger"?"--down":state.tone==="warning"?"--maint":"--brand"})"></span>
           <span class="body"><span class="t">${esc(clientName(r.contracts.clients))}</span>
           <span class="s">${fmt(r.due_date)} · ${tr(state.label)}</span></span>
           <div class="row"><button class="btn quiet sm" onclick="previewScheduleAssets('${r.id}')">${tr("عرض الأجهزة")}</button>
-          <button class="btn sm" onclick="${startAction}">${hasKitchens?tr("اختر المطبخ"):tr("ابدأ")}</button></div></div>`;
+          <button class="btn sm" onclick="startVisit('${r.contracts.client_id}','${r.id}')">${hasKitchens?tr("اختر المطبخ"):tr("ابدأ")}</button></div></div>`;
       }).join("")}</div>`
         : `<p class="empty">${tr("لا توجد صيانات وقائية مستحقة قريباً.")}</p>`}</div>`;
 
@@ -1425,9 +1427,41 @@ async function startVisit(clientId, scheduleId=null){
   if(!scheduleId)return chooseVisitTeam(clientId);
   const row=window._scheduleRows?.find(r=>r.id===scheduleId);
   if(row&&!row.technician_id&&!row.scheduled_visit_technicians?.length)return chooseVisitTeam(clientId,scheduleId);
-  const {data,error}=await sb.rpc('start_preventive_visit',{p_client_id:clientId,p_schedule_id:scheduleId});
+  // الوقائية على مستوى الفندق: اختر المطبخ الذي يُكشف الآن (زيارة/تقرير لكل مطبخ)
+  return openScheduleKitchens(scheduleId, clientId);
+}
+// بدء زيارة مطبخ محدَّد تحت موعد الفندق (أو زيارة الفندق كله إن لم توجد مطابخ)
+async function startScheduleKitchen(clientId, scheduleId, locationId){
+  const args={p_client_id:clientId,p_schedule_id:scheduleId};
+  if(locationId) args.p_location_id=locationId;
+  const {data,error}=await sb.rpc('start_preventive_visit',args);
   if(error)return toast(tr('تعذر بدء الزيارة: ')+error.message);
-  location.hash='#/visit/'+data;
+  closeSheet(); location.hash='#/visit/'+data;
+}
+// شاشة اختيار المطبخ لموعد وقائي: حالة كل مطبخ والتقدّم
+async function openScheduleKitchens(scheduleId, clientId){
+  let kitchens=[];
+  try{ const {data,error}=await sb.rpc('schedule_kitchens',{p_schedule_id:scheduleId}); if(error)throw error; kitchens=data||[]; }
+  catch(e){ return toast(tr('تعذر تحميل المطابخ: ')+e.message); }
+  if(!kitchens.length){
+    // فندق بلا مطابخ: زيارة واحدة للفندق كله
+    return startScheduleKitchen(clientId, scheduleId, null);
+  }
+  const approved=kitchens.filter(k=>k.status==='approved').length;
+  const statusInfo=k=>{
+    if(k.status==='approved') return {tone:'ok', label:tr('مكتملة ومعتمدة'), action:`location.hash='#/report/${k.visit_id}'`, btn:tr('عرض التقرير')};
+    if(k.status==='submitted') return {tone:'maint', label:tr('بانتظار الاعتماد'), action:me.role==='supervisor'?`location.hash='#/review/${k.visit_id}'`:`location.hash='#/visit/${k.visit_id}'`, btn:tr('فتح الزيارة')};
+    if(k.status==='draft'||k.status==='rejected') return {tone:'brand', label:k.status==='rejected'?tr('أُعيدت للتعديل'):tr('قيد التنفيذ'), action:`startScheduleKitchen('${clientId}','${scheduleId}','${k.id}')`, btn:tr('متابعة')};
+    return {tone:'neutral', label:tr('لم تبدأ'), action:`startScheduleKitchen('${clientId}','${scheduleId}','${k.id}')`, btn:tr('ابدأ')};
+  };
+  openSheet(`<div class="sheet-heading"><span class="eyebrow">${tr('الصيانة الوقائية — اختر المطبخ')}</span>
+      <h2>${tr('مطابخ الفندق')}</h2>
+      <p class="muted">${tr('اكشف كل مطبخ على حدة — لكل مطبخ تقريره المنفصل.')} · ${approved} ${tr('من')} ${kitchens.length}</p></div>
+    <div class="list">${kitchens.map(k=>{const s=statusInfo(k);
+      return `<div class="item"><span class="edge" style="background:var(--${s.tone==='ok'?'ok':s.tone==='maint'?'maint':s.tone==='brand'?'brand':'na'})"></span>
+        <span class="body"><span class="t">${esc(locationName(k))}</span><span class="s">${s.label}</span></span>
+        <button class="btn ${k.status==='approved'||k.status==='submitted'?'quiet ':''}sm" onclick="${s.action}">${s.btn}</button></div>`;}).join('')}</div>
+    <div class="form-actions"><button class="btn quiet" onclick="closeSheet()">${tr('إغلاق')}</button></div>`);
 }
 
 async function loadVisit(id){
