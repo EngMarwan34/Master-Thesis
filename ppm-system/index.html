@@ -551,6 +551,27 @@ const personNameEn = p => (p?.full_name_en?.trim()) || (p?.full_name_en_auto?.tr
 const clientName   = c => (isEn() && c?.name_en?.trim()) ? c.name_en : (c?.name_ar||"");
 const locationName = l => (isEn() && l?.name_en?.trim()) ? l.name_en : (l?.name||"");
 const personName   = p => isEn() ? personNameEn(p) : (p?.full_name||"");
+
+/* تعبئة الاسم الإنجليزي تلقائياً عند تركه فارغاً — ترجمة تقنية للأجهزة/الفنادق/
+   المطابخ عبر translate-text، وتهجئة لأسماء الأشخاص عبر transliterate-name.
+   لا تنتظره الواجهة ولا يمنع الحفظ أبداً، ولا يطمس قيمة أدخلها المكتب يدوياً. */
+async function autoNameEnAsync(table, id, column, textAr, kind){
+  if(!id || !(textAr||"").trim()) return;
+  try{
+    // لا تطمس قيمة موجودة فعلاً
+    const {data:row} = await sb.from(table).select(column).eq("id",id).maybeSingle();
+    if(row && (row[column]||"").trim()) return;
+    let en="";
+    if(kind==="person"){
+      const {data,error} = await sb.functions.invoke("transliterate-name",{body:{items:[{id:"x",text:textAr}]}});
+      if(error) throw error; en=(data?.items||[])[0]?.name_en||"";
+    }else{
+      const {data,error} = await sb.functions.invoke("translate-text",{body:{items:[{id:"x",text:textAr}]}});
+      if(error) throw error; en=(data?.items||[])[0]?.text_en||"";
+    }
+    if(en.trim()) await sb.from(table).update({[column]:en.trim()}).eq("id",id);
+  }catch(e){ console.error("autoNameEnAsync failed",e); }
+}
 const condLabel    = c => tr(c);                 /* قيم الحالة مفاتيح في TR */
 const ROLE_AR = {supervisor:"مشرف",technician:"فني",client:"عميل"};
 const ROLE_EN = {supervisor:"Supervisor",technician:"Technician",client:"Client"};
@@ -1079,8 +1100,9 @@ async function newClient(){
   const name = prompt(tr("اسم العميل بالعربية")); if(!name) return;
   const name_en = prompt(tr("الاسم بالإنجليزية (كما يظهر في التقرير)"))||"";
   const type = prompt(tr("النوع: فندق / مستشفى / مطعم"))||"";
-  const {error} = await sb.from("clients").insert({name_ar:name,name_en,type,branch:me.branch,city:""});
+  const {data:ins,error} = await sb.from("clients").insert({name_ar:name,name_en,type,branch:me.branch,city:""}).select("id").single();
   if(error) return toast(tr("تعذر الحفظ: ")+error.message);
+  if(!name_en.trim() && ins?.id) autoNameEnAsync("clients",ins.id,"name_en",name,"entity");
   route();
 }
 
@@ -1212,8 +1234,9 @@ async function confirmStartAdHocVisit(){
 function addKitchen(){
   const c = window._client; if(!c) return;
   const name = prompt(tr("اسم المطبخ")); if(!name || !name.trim()) return;
-  sb.from("locations").insert({client_id:c.id,name:name.trim()}).then(({error})=>{
+  sb.from("locations").insert({client_id:c.id,name:name.trim()}).select("id").single().then(({data,error})=>{
     if(error) return toast(error.code==="23505" ? tr("يوجد مطبخ بهذا الاسم مسبقاً") : tr("تعذر الحفظ: ")+error.message);
+    if(data?.id) autoNameEnAsync("locations",data.id,"name_en",name.trim(),"entity");
     route();
   });
 }
@@ -1222,6 +1245,7 @@ function editKitchen(locId){
   const name = prompt(tr("اسم المطبخ"), l.name); if(!name || !name.trim()) return;
   sb.from("locations").update({name:name.trim()}).eq("id",locId).then(({error})=>{
     if(error) return toast(error.code==="23505" ? tr("يوجد مطبخ بهذا الاسم مسبقاً") : tr("تعذر الحفظ: ")+error.message);
+    autoNameEnAsync("locations",locId,"name_en",name.trim(),"entity");
     route();
   });
 }
@@ -1250,9 +1274,10 @@ async function addAsset(){
   const category = prompt(tr("التصنيف: ")+CATS.join(" / "))||"أخرى";
   const location_text = prompt(tr("الموقع داخل المنشأة"))||"";
   const location_id = window._addAssetInVisit ? (window._addAssetDefaultLocation||null) : pickKitchen(null);
-  const {error} = await sb.from("assets").insert({client_id:c.id,name_ar:name,asset_no,
-    category:CATS.includes(category)?category:"أخرى",location_text,location_id,field_added:me.role==="technician"});
+  const {data:ins,error} = await sb.from("assets").insert({client_id:c.id,name_ar:name,asset_no,
+    category:CATS.includes(category)?category:"أخرى",location_text,location_id,field_added:me.role==="technician"}).select("id").single();
   if(error) return toast(tr("تعذر الحفظ: ")+error.message);
+  if(ins?.id) autoNameEnAsync("assets",ins.id,"name_en",name,"entity");
   route();
 }
 
@@ -1265,6 +1290,7 @@ async function editClient(){
   const city = prompt(tr("المدينة"), c.city||"")||"";
   const {error} = await sb.from("clients").update({name_ar,name_en,type,city}).eq("id",c.id);
   if(error) return toast(tr("تعذر الحفظ: ")+error.message);
+  if(!name_en.trim()) autoNameEnAsync("clients",c.id,"name_en",name_ar,"entity");
   toast(tr("تم تحديث بيانات العميل")); route();
 }
 async function deleteClient(id){
@@ -1293,6 +1319,7 @@ async function editAsset(assetId){
     location_id, name_ar_auto: false
   }).eq("id",assetId);
   if(error) return toast(tr("تعذر الحفظ: ")+error.message);
+  autoNameEnAsync("assets",assetId,"name_en",name_ar,"entity");
   toast(tr("تم تحديث بيانات الجهاز")); route();
 }
 const ASSET_REMOVE_REASONS = ["تم بيع الجهاز","الجهاز غير موجود في الموقع","تالف ولا يمكن إصلاحه","سبب آخر"];
