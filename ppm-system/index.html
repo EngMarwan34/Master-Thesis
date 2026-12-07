@@ -436,6 +436,8 @@ const TR = {
   "المشرف":"Supervisor","لا توجد إجراءات إغلاق مسجلة بعد.":"No closure actions recorded yet.","تعذر تحميل سجل الإغلاق: ":"Couldn't load the closure log: ",
   /* ---- الدخول والهيكل العام (index.html) ---- */
   "الحساب غير مفعّل أو لا يوجد ملف صلاحيات له. راجع مشرف النظام.":"This account is inactive or has no permissions profile. Contact the system administrator.",
+  "تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.":"Couldn't reach the server. Check your internet and try again.",
+  "إعادة المحاولة":"Try again",
   "المحتسب":"Al-Mohtaseb","ربط النظام بقاعدة البيانات":"Connect the system to the database",
   "أدخل بيانات مشروع Supabase مرة واحدة. تجدها في Project Settings ← API.":"Enter the Supabase project details once. You'll find them in Project Settings → API.",
   "حفظ ومتابعة":"Save and continue","أدخل الرابط والمفتاح":"Enter the URL and the key",
@@ -589,6 +591,27 @@ function cfg(){
 }
 
 /* ---------------------- الإقلاع ---------------------- */
+// جلب ملف الصلاحيات بثبات: يجدّد الجلسة إن قاربت على الانتهاء، ويعيد المحاولة عند
+// الأخطاء العابرة (شبكة/رمز منتهٍ)، ولا يحكم بعدم وجود ملف إلا بعد التأكد أن الجلسة
+// مصادَقة فعلاً عبر getUser — حتى لا يُسجَّل خروج المستخدم بسبب خطأ لحظي.
+async function fetchMyProfileRobust(){
+  try{
+    const exp = session?.expires_at ? session.expires_at*1000 : 0;
+    if(exp && exp - Date.now() < 120000){ const {data} = await sb.auth.refreshSession(); if(data?.session) session = data.session; }
+  }catch(e){}
+  let gotNullNoError=false;
+  for(let i=0;i<3;i++){
+    const {data,error} = await sb.from("profiles").select("*").eq("id",session.user.id).maybeSingle();
+    if(!error){ if(data) return {profile:data, transient:false}; gotNullNoError=true; break; }
+    try{ const {data:rs}=await sb.auth.refreshSession(); if(rs?.session) session=rs.session; }catch(e){}
+    await new Promise(r=>setTimeout(r, 500*(i+1)));
+  }
+  // تأكّد أن الجلسة مصادَقة قبل الحكم بعدم وجود ملف
+  try{ const {data:u,error} = await sb.auth.getUser(); if(error || !u?.user) return {profile:null, transient:true}; }
+  catch(e){ return {profile:null, transient:true}; }
+  if(gotNullNoError) return {profile:null, transient:false}; // مصادَق ولا ملف فعلاً
+  return {profile:null, transient:true}; // مصادَق لكن تعذّر الجلب → عابر
+}
 (async function boot(){
   showLoading();
   const c = cfg();
@@ -599,7 +622,10 @@ function cfg(){
   session = data.session;
   if(isRecovery && session) return resetPasswordScreen();
   if(!session) return loginScreen();
-  const {data:p} = await sb.from("profiles").select("*").eq("id",session.user.id).single();
+  const prof = await fetchMyProfileRobust();
+  // خطأ اتصال/جلسة عابر: لا تُسجّل الخروج، وأتح إعادة المحاولة دون فقد الدخول
+  if(prof.transient) return loginScreen(tr("تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة."), true);
+  const p = prof.profile;
   if(!p || !p.active){ await sb.auth.signOut(); return loginScreen(tr("الحساب غير مفعّل أو لا يوجد ملف صلاحيات له. راجع مشرف النظام.")); }
   me = p;
   document.documentElement.lang = isEn() ? "en" : "ar";
@@ -628,7 +654,7 @@ function saveCfg(){
   localStorage.setItem("sb_url",u); localStorage.setItem("sb_key",k); location.reload();
 }
 
-function loginScreen(msg){
+function loginScreen(msg,retry){
   app.innerHTML = `<div class="center">
     <button class="icon-button" style="position:absolute;top:16px;inset-inline-end:16px" onclick="cycleTheme()" aria-label="${THEME_LABELS[currentTheme()]}" title="${THEME_LABELS[currentTheme()]}">${themeIcon()}</button>
     <img src="${LOGO_FULL}" alt="${tr('المحتسب')}">
@@ -636,6 +662,7 @@ function loginScreen(msg){
       <h2>${tr('تسجيل الدخول')}</h2>
       <p class="muted">${tr('نظام تقارير الصيانة الوقائية')}</p>
       ${msg?`<p style="color:var(--down);font-size:13.5px">${esc(msg)}</p>`:""}
+      ${retry?`<button class="btn" style="width:100%;margin-bottom:12px" onclick="location.reload()">${tr('إعادة المحاولة')}</button>`:""}
       <label>${tr('البريد الإلكتروني')}</label><input id="e" type="email" autocomplete="username">
       <label>${tr('كلمة المرور')}</label><input id="p" type="password" autocomplete="current-password">
       <div style="height:14px"></div>
