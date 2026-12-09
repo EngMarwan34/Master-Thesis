@@ -438,6 +438,13 @@ const TR = {
   "الحساب غير مفعّل أو لا يوجد ملف صلاحيات له. راجع مشرف النظام.":"This account is inactive or has no permissions profile. Contact the system administrator.",
   "تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.":"Couldn't reach the server. Check your internet and try again.",
   "إعادة المحاولة":"Try again",
+  "طلب صيانة بمسح الباركود":"Maintenance request by barcode","عند العميل: امسح ملصق الجهاز وارفع الطلب واكتب التقرير.":"At the client's site: scan the device label, raise the request and write the report.",
+  "مسح باركود":"Scan barcode","وجّه الكاميرا نحو ملصق الجهاز عند العميل، أو اكتب رقم الأصل.":"Point the camera at the device label at the client's site, or type the asset number.",
+  "بحث":"Search","تعذر فتح الكاميرا. اكتب رقم الأصل.":"Couldn't open the camera. Type the asset number.","تعذر البحث: ":"Search failed: ",
+  "اختر العميل":"Choose the client","طلب صيانة":"Maintenance request","رفع طلب الصيانة وبدء التقرير":"Raise request and start report",
+  "فتحه ضمن زيارة وقائية":"Open it within a preventive visit","تعذر رفع الطلب: ":"Couldn't raise the request: ",
+  "رُفع طلب الصيانة — اكتب التقرير الآن":"Request raised — write the report now",
+
   "المحتسب":"Al-Mohtaseb","ربط النظام بقاعدة البيانات":"Connect the system to the database",
   "أدخل بيانات مشروع Supabase مرة واحدة. تجدها في Project Settings ← API.":"Enter the Supabase project details once. You'll find them in Project Settings → API.",
   "حفظ ومتابعة":"Save and continue","أدخل الرابط والمفتاح":"Enter the URL and the key",
@@ -591,6 +598,7 @@ function notifText(n){
     case "visit_start_reset":     return en?`${client} visit start was cancelled by the supervisor`:`أُلغى بدء زيارة ${client} بواسطة المشرف`;
     case "added_to_team":         return en?`You were added to the ${client} visit team`:`أُضفت لفريق زيارة ${client}`;
     case "emergency_new":         return en?`New emergency maintenance request: ${client}`:`طلب صيانة طارئة جديد: ${client}`;
+    case "emergency_by_tech":     return en?`${actor} raised a maintenance request: ${client}`:`${actor} رفع طلب صيانة: ${client}`;
     case "emergency_from_client": return en?`Emergency request from client: ${client} — a technician needs to be assigned`:`طلب صيانة طارئة من العميل: ${client} — يحتاج تكليف فني`;
     case "asset_deleted": {
       const no=p.asset_no||"";
@@ -844,7 +852,18 @@ async function scanPage(code){
     return location.hash="#/client/"+a.client_id;
   }
 
-  // فني/مشرف: افتح زيارة اليوم المفتوحة لهذا العميل أو ابدأ واحدة، ثم افتح بطاقة الجهاز مباشرة
+  // الفني: شاشة اختيار — رفع طلب صيانة لهذا الجهاز (الأساسي)، أو متابعته ضمن زيارة وقائية
+  if(me.role==='technician'){
+    history.replaceState(null,"","#/");
+    await homePage();
+    return techAssetSheet(a,{fromScan:true});
+  }
+  return scanOpenPreventive(a);
+}
+
+// المشرف (أو الفني من خيار "زيارة وقائية"): افتح زيارة اليوم المفتوحة لهذا العميل أو ابدأ واحدة،
+// ثم افتح بطاقة الجهاز مباشرة
+async function scanOpenPreventive(a){
   const today = todayISO();
   let v;
   if(me.role==='technician'){
@@ -860,7 +879,76 @@ async function scanPage(code){
     v = nv;
   }
   sessionStorage.setItem("openAssetAfterLoad", a.id);
+  closeSheet();
   location.hash = "#/visit/"+v.id;
+}
+
+/* ---------------------- الفني: رفع طلب صيانة بمسح باركود الجهاز ---------------------- */
+let techScanner=null;
+async function stopTechScan(){ if(techScanner){ try{await techScanner.stop()}catch(e){} techScanner=null; } }
+function techScanSheet(){
+  openSheet(`
+    <div class="spread"><h3>${tr("طلب صيانة بمسح الباركود")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
+    <p class="muted">${tr("وجّه الكاميرا نحو ملصق الجهاز عند العميل، أو اكتب رقم الأصل.")}</p>
+    <div id="techReader" style="margin-top:10px"></div>
+    <label for="techAssetNo">${tr("رقم الأصل")}</label>
+    <div class="row"><input id="techAssetNo" autocomplete="off" style="flex:1" onkeydown="if(event.key==='Enter')techLookup($('#techAssetNo').value)">
+      <button class="btn" onclick="techLookup($('#techAssetNo').value)">${tr("بحث")}</button></div>`);
+  techStartScanner();
+}
+async function techStartScanner(){
+  await stopTechScan();
+  try{
+    techScanner = new Html5Qrcode("techReader");
+    await techScanner.start({facingMode:"environment"},{fps:10,qrbox:{width:230,height:230}}, txt=>{
+      const raw = txt.trim();
+      stopTechScan().then(()=>techLookup(raw));
+    }, ()=>{});
+  }catch(e){ techScanner=null; toast(tr("تعذر فتح الكاميرا. اكتب رقم الأصل.")); }
+}
+// البحث عن الجهاز بالرمز الممسوح (رابط /scan/ أو رمز QR أو رقم الأصل). RLS تحصر النتائج بفرع الفني.
+async function techLookup(raw){
+  let code=(raw||"").trim(); if(!code) return;
+  if(code.includes("/scan/")) code=code.split("/scan/")[1];
+  const cols="*,clients(name_ar,name_en)";
+  let {data:found=[],error} = await sb.from("assets").select(cols).eq("qr_code",code).eq("active",true);
+  if(!error && !found.length) ({data:found=[],error} = await sb.from("assets").select(cols).eq("asset_no",code).eq("active",true).limit(10));
+  if(error) return toast(tr("تعذر البحث: ")+error.message);
+  if(!found.length){ toast(tr("هذا الرمز غير معروف أو لا يخص فرعك")); return techStartScanner(); }
+  if(found.length===1) return techAssetSheet(found[0]);
+  // نفس رقم الأصل عند أكثر من عميل: اختر العميل
+  window._techMatches=found;
+  openSheet(`<div class="spread"><h3>${tr("اختر العميل")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
+    <div class="list">${found.map((a,i)=>`<button class="item" onclick="techAssetSheet(window._techMatches[${i}])">
+      <span class="body"><span class="t">${esc(clientName(a.clients))}</span><span class="s">${esc(assetName(a))} · ${esc(a.asset_no)}</span></span></button>`).join("")}</div>`);
+}
+async function techAssetSheet(a,opts={}){
+  await stopTechScan(); closeSheet();
+  window._techAsset=a;
+  let kitchen="";
+  if(a.location_id){ const {data:l}=await sb.from("locations").select("name,name_en").eq("id",a.location_id).maybeSingle(); if(l) kitchen=locationName(l); }
+  openSheet(`
+    <div class="spread"><h3>${tr("طلب صيانة")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
+    <div class="card" style="margin:8px 0">
+      <b>${esc(assetName(a))}</b>
+      <p class="muted" style="margin:4px 0 0">${esc(a.asset_no)} · ${esc(categoryLabel(a.category))}${a.brand?" · "+esc(a.brand):""}${a.model?" "+esc(a.model):""}</p>
+      <p class="muted" style="margin:2px 0 0">${esc(clientName(a.clients))}${kitchen?" · "+esc(kitchen):""}${assetLocation(a)?" · "+esc(assetLocation(a)):""}</p>
+    </div>
+    <label for="techReqNote">${tr("وصف الحالة / سبب الطلب (اختياري)")}</label>
+    <textarea id="techReqNote" placeholder="${tr("مثال: صوت غريب من الجهاز منذ الصباح")}"></textarea>
+    <div style="height:12px"></div>
+    <button class="btn" style="width:100%" id="techReqBtn" onclick="techCreateRequest('${a.id}')">${tr("رفع طلب الصيانة وبدء التقرير")}</button>
+    ${opts.fromScan?`<button class="btn quiet" style="width:100%;margin-top:8px" onclick="scanOpenPreventive(window._techAsset)">${tr("فتحه ضمن زيارة وقائية")}</button>`:""}
+  `);
+}
+async function techCreateRequest(assetId){
+  const btn=$("#techReqBtn"); if(btn) btn.disabled=true;
+  const note=($("#techReqNote")?.value||"").trim();
+  const {data,error}=await sb.rpc("technician_request_visit",{p_asset_id:assetId,p_note:note||null});
+  if(error){ if(btn) btn.disabled=false; return toast(tr("تعذر رفع الطلب: ")+error.message,5000); }
+  sessionStorage.setItem("openAssetAfterLoad", assetId);
+  closeSheet(); toast(tr("رُفع طلب الصيانة — اكتب التقرير الآن"));
+  location.hash="#/visit/"+data;
 }
 
 /* ---------------------- الرئيسية ---------------------- */
@@ -895,6 +983,10 @@ async function homePage(){
           <button class="btn sm" onclick="startVisit('${r.contracts.client_id}','${r.id}')">${hasKitchens?tr("اختر المطبخ"):tr("ابدأ")}</button></div></div>`;
       }).join("")}</div>`
         : `<p class="empty">${tr("لا توجد صيانات وقائية مستحقة قريباً.")}</p>`}</div>`;
+
+    body += `<div class="card"><div class="spread"><div><h3>${tr("طلب صيانة بمسح الباركود")}</h3>
+      <p class="muted" style="margin:2px 0 0">${tr("عند العميل: امسح ملصق الجهاز وارفع الطلب واكتب التقرير.")}</p></div>
+      <button class="btn" onclick="techScanSheet()">${tr("مسح باركود")}</button></div></div>`;
 
     body += `<div class="card"><h3>${tr("مهامي المفتوحة")}</h3>
       ${myOpen.length?`<div class="list" style="margin-top:10px">${myOpen.map(v=>`
@@ -1715,7 +1807,7 @@ function openSheet(html){
   d.addEventListener("click",e=>{ if(e.target===d) closeSheet(); });
   document.body.appendChild(d);
 }
-function closeSheet(){ $("#sheetEl")?.remove(); }
+function closeSheet(){ if(techScanner){ stopTechScan(); } $("#sheetEl")?.remove(); }
 
 async function openAsset(assetId){
   const a = window._assets.find(x=>x.id===assetId);
