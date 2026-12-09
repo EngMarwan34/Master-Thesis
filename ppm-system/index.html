@@ -438,6 +438,9 @@ const TR = {
   "الحساب غير مفعّل أو لا يوجد ملف صلاحيات له. راجع مشرف النظام.":"This account is inactive or has no permissions profile. Contact the system administrator.",
   "تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.":"Couldn't reach the server. Check your internet and try again.",
   "إعادة المحاولة":"Try again",
+  "قارن الجهاز أمامك بالصورة المرجعية للتحقق من هويته (اضغط الصورة للتكبير)":"Compare the device in front of you with the reference photo to confirm it's the right one (tap the photo to enlarge)",
+  "لا توجد صورة مرجعية لهذا الجهاز بعد — تحقق من الاسم والرقم على الملصق.":"No reference photo for this device yet — check the name and number on the label.",
+
   "طلب صيانة بمسح الباركود":"Maintenance request by barcode","عند العميل: امسح ملصق الجهاز وارفع الطلب واكتب التقرير.":"At the client's site: scan the device label, raise the request and write the report.",
   "مسح باركود":"Scan barcode","وجّه الكاميرا نحو ملصق الجهاز عند العميل، أو اكتب رقم الأصل.":"Point the camera at the device label at the client's site, or type the asset number.",
   "بحث":"Search","تعذر فتح الكاميرا. اكتب رقم الأصل.":"Couldn't open the camera. Type the asset number.","تعذر البحث: ":"Search failed: ",
@@ -930,6 +933,10 @@ async function techAssetSheet(a,opts={}){
   openSheet(`
     <div class="spread"><h3>${tr("طلب صيانة")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
     <div class="card" style="margin:8px 0">
+      ${a.base_photo_url
+        ? `<div style="text-align:center;margin-bottom:10px"><img src="${a.base_photo_url}" alt="${tr("الصورة المرجعية")}" style="width:100%;max-height:230px;border-radius:10px;border:1px solid var(--line);object-fit:cover;cursor:pointer" onclick="openPhotoViewer('${a.base_photo_url}')">
+           <p class="muted" style="margin:6px 0 0;font-size:12.5px">${tr("قارن الجهاز أمامك بالصورة المرجعية للتحقق من هويته (اضغط الصورة للتكبير)")}</p></div>`
+        : `<p class="muted" style="margin:0 0 10px">${tr("لا توجد صورة مرجعية لهذا الجهاز بعد — تحقق من الاسم والرقم على الملصق.")}</p>`}
       <b>${esc(assetName(a))}</b>
       <p class="muted" style="margin:4px 0 0">${esc(a.asset_no)} · ${esc(categoryLabel(a.category))}${a.brand?" · "+esc(a.brand):""}${a.model?" "+esc(a.model):""}</p>
       <p class="muted" style="margin:2px 0 0">${esc(clientName(a.clients))}${kitchen?" · "+esc(kitchen):""}${assetLocation(a)?" · "+esc(assetLocation(a)):""}</p>
