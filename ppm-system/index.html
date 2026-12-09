@@ -438,6 +438,7 @@ const TR = {
   "الحساب غير مفعّل أو لا يوجد ملف صلاحيات له. راجع مشرف النظام.":"This account is inactive or has no permissions profile. Contact the system administrator.",
   "تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.":"Couldn't reach the server. Check your internet and try again.",
   "إعادة المحاولة":"Try again",
+  "تأكد أن هذا هو الجهاز المقصود قبل إرسال الطلب (اضغط الصورة للتكبير)":"Make sure this is the right device before sending the request (tap the photo to enlarge)",
   "قارن الجهاز أمامك بالصورة المرجعية للتحقق من هويته (اضغط الصورة للتكبير)":"Compare the device in front of you with the reference photo to confirm it's the right one (tap the photo to enlarge)",
   "لا توجد صورة مرجعية لهذا الجهاز بعد — تحقق من الاسم والرقم على الملصق.":"No reference photo for this device yet — check the name and number on the label.",
 
@@ -1165,6 +1166,8 @@ function clientRequestEmergency(assetId){
   const a = (window._clientAssets||[]).find(x=>x.id===assetId); if(!a) return;
   openSheet(`
     <div class="spread"><h3>${tr("طلب صيانة طارئة")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
+    ${a.base_photo_url?`<div style="text-align:center;margin:6px 0 10px"><img src="${a.base_photo_url}" alt="${tr("الصورة المرجعية")}" style="width:100%;max-height:230px;border-radius:10px;border:1px solid var(--line);object-fit:cover;cursor:pointer" onclick="openPhotoViewer('${a.base_photo_url}')">
+      <p class="muted" style="margin:6px 0 0;font-size:12.5px">${tr("تأكد أن هذا هو الجهاز المقصود قبل إرسال الطلب (اضغط الصورة للتكبير)")}</p></div>`:""}
     <p class="muted">${tr("الجهاز:")} <b>${esc(assetName(a))}</b> (${esc(a.asset_no)})</p>
     <label>${tr("وصف الحالة (اختياري)")}</label>
     <textarea id="clientEmgNote" placeholder="${tr("مثال: صوت غريب من الجهاز منذ الصباح")}"></textarea>
