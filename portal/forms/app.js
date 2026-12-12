@@ -54,7 +54,7 @@ const FORMS = {
   pics: [["meals",[1,76201,1,9525],[8,1485900,10,28574]]],
   nrows: 10,
   cols: [["name","الاسم","name"],["from","من","date"],["to","إلى","date"],["days","الأيام (تلقائي)","number"],["price","قيمة الوجبة","number"]],
-  calc(r, d) { const a = pd(r.from), b = pd(r.to);
+  calc(r, d) { const a = pd(r.from), b = pd(r.to) || pd(r.from);   // بدون «إلى» = يوم واحد
     const days = num(r.days) ?? (a && b ? Math.round((b-a)/864e5)+1 : null);
     const has = r.name || a || b || days != null, price = has ? (num(r.price) ?? num(d.price)) : null;
     return {a,b,days,price,tot: days != null && price != null ? days*price : null}; },
@@ -167,7 +167,7 @@ function buildPanel() {
     if (d.custs.length < 4) h += `<button type="button" class="sec add" data-act="addc">+ إضافة عميل (${d.custs.length+1})</button>`;
   }
   h += `<h3>${f.customers ? "البنود" : "الصفوف"} (حتى ${f.nrows})</h3><div class="rows"><table><tr><td></td>${f.cols.map(c=>`<td class="h">${c[1]}</td>`).join("")}</tr>` +
-    d.rows.map((r,i) => `<tr><td class="n">${i+1}</td>${f.cols.map(([n,,t]) => t === "name" ? `<td>${nameCell(d, r, i)}</td>` : `<td>${inp(`data-r="${i}" data-f="${n}" type="${t}" ${t==="number"?'step="any"':""}`, r[n]||"")}</td>`).join("")}</tr>`).join("") + `</table></div>`;
+    d.rows.map((r,i) => `<tr><td class="n">${i+1}</td>${f.cols.map(([n,,t]) => t === "name" ? `<td>${nameCell(d, r, i)}</td>` : `<td>${inp(`data-r="${i}" data-f="${n}" type="${t}" ${t==="number"?'step="any"':""} ${n==="days"&&f.calc?`placeholder="${nz(f.calc(r,d).days)}"`:""}`, r[n]||"")}</td>`).join("")}</tr>`).join("") + `</table></div>`;
   if (f.hint) h += `<div class="hint">${f.hint}</div>`;
   $("#panel").innerHTML = h;
 }
@@ -211,7 +211,9 @@ $("#panel").addEventListener("input", e => {
     save(); buildPanel(); draw(); return;
   }
   if (!f) return;
-  if (t.dataset.r != null) d.rows[+t.dataset.r][f] = t.value;
+  if (t.dataset.r != null) { d.rows[+t.dataset.r][f] = t.value;
+    const dy = t.closest("tr") && t.closest("tr").querySelector('input[data-f="days"]');   // يحدّث «الأيام (تلقائي)» فوراً
+    if (dy && FORMS[cur].calc) dy.placeholder = nz(FORMS[cur].calc(d.rows[+t.dataset.r], d).days); }
   else if (t.dataset.c != null) d.custs[+t.dataset.c][f] = t.value;
   else d[f] = t.value;
   save(); draw();
@@ -294,12 +296,16 @@ function filtered() {
 function drawArchive() {
   const rows = filtered();
   $("#acount").textContent = rows.length + " نموذج";
-  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${nz(totalOf(r.form_type, r.data))} ر.س</small></div><button class="sec" data-open="${r.id}">فتح / تعديل / إعادة طباعة</button></div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
+  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${nz(totalOf(r.form_type, r.data))} ر.س</small></div><button class="sec" data-open="${r.id}">فتح / تعديل / إعادة طباعة</button><button class="del" data-del="${r.id}" title="حذف">حذف</button></div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
 }
 $("#archbtn").onclick = openArchive;
 $("#aclose").onclick = () => $("#arch").close();
 ["af_type","af_q","af_from","af_to"].forEach(id => $("#" + id).addEventListener("input", drawArchive));
-$("#alist").addEventListener("click", e => {
+$("#alist").addEventListener("click", async e => {
+  const did = e.target.dataset.del;
+  if (did) { const r = archive.find(x => x.id === did); if (!r || !confirm(`حذف النموذج ${r.doc_no} نهائياً من الأرشيف؟ لن يُعاد استخدام رقمه.`)) return;
+    const {error} = await sb.from("form_docs").delete().eq("id", did); if (error) { alert("تعذر الحذف: " + error.message); return; }
+    archive = archive.filter(x => x.id !== did); if (docs[r.form_type] && docs[r.form_type].id === did) { docs[r.form_type] = null; save(); draw(); } drawArchive(); return; }
   const id = e.target.dataset.open; if (!id) return; const r = archive.find(x => x.id === id); if (!r) return;
   state[r.form_type] = r.data; docs[r.form_type] = {id: r.id, no: r.doc_no}; save(); $("#arch").close(); go(r.form_type);
 });

@@ -26,6 +26,16 @@ if n3 != 1:
     sys.exit("لم أجد وسم supabase-js في ppm-system/index.html")
 idx.write_text(html, encoding="utf-8")
 
+# الثيم: داخل البوابة يتبع الصيانة الوقائية زر الوضع (نهاري/ليلي) في البوابة
+pj = portal / "ppm" / "professional.js"
+js = pj.read_text(encoding="utf-8")
+old = "const dark=personal.theme==='dark'||(personal.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);"
+new = "const pt=window.PORTAL_CONFIG&&localStorage.getItem('portal-theme');const dark=pt?pt==='dark':(personal.theme==='dark'||(personal.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches));"
+if old not in js:
+    sys.exit("لم أجد سطر الثيم في professional.js")
+js = js.replace(old, new) + "\naddEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme){try{localStorage.setItem('portal-theme',e.data.portalTheme)}catch(x){}applyPersonal()}});\n"
+pj.write_text(js, encoding="utf-8")
+
 # ٢) النماذج
 fresh_copy(root / "site", portal / "forms", ignore=("README.md",))
 print("تم: portal/ppm و portal/forms جاهزان")

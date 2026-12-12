@@ -157,7 +157,7 @@ async function loadPersonalPreferences(){
   if(data)personal={...personalDefaults,...data};applyPersonal();
 }
 function applyPersonal(){
-  const dark=personal.theme==='dark'||(personal.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  const pt=window.PORTAL_CONFIG&&localStorage.getItem('portal-theme');const dark=pt?pt==='dark':(personal.theme==='dark'||(personal.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches));
   document.documentElement.dataset.theme=dark?'dark':'light';document.documentElement.dataset.density=personal.density;
   document.documentElement.lang=personal.language;document.documentElement.dir=personal.language==='en'?'ltr':'rtl';
   if(typeof me!=='undefined'&&me)localStorage.setItem('ppm:preferences:'+me.id,JSON.stringify(personal));
@@ -346,3 +346,5 @@ function previewReport(){
 }
 function renderPreviewReport(language){const {v,assets,items}=window._previewReport;$('#reportPreviewContent').innerHTML=reportMarkup(v,assets,items,language,true);}
 function renderFinalReport(language){const {v,assets,items}=window._finalReport;$('#finalReportContent').innerHTML=reportMarkup(v,assets,items,language);}
+
+addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme){try{localStorage.setItem('portal-theme',e.data.portalTheme)}catch(x){}applyPersonal()}});
