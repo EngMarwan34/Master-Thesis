@@ -5,6 +5,7 @@ const ICONS={
  ppm:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
  dispatch:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h3M8 17.5h6"/>',
  forms:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
+ documents:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/><circle cx="9.5" cy="10" r=".6"/>',
  admin:'<circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6M18.5 4.5l1 1.5 1.7.3"/>',
  cars:'<path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7.5 13h.01M16.5 13h.01"/>'}
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[k]||ICONS.forms)+'</svg>'
@@ -13,6 +14,7 @@ const MODULES=[
  {id:'ppm',title:'الصيانة الوقائية',desc:'الزيارات والتقارير والعملاء وجدولة الصيانة',src:'ppm/index.html'},
  {id:'dispatch',title:'جدول الفنيين',desc:'توزيع تذاكر الصيانة على الفنيين أسبوعياً',src:'dispatch/index.html'},
  {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بأرقام تسلسلية وأرشيف، وقريباً: إجازة وعهدة وسلفة وصيانة',src:'forms/index.html'},
+ {id:'documents',title:'الأوراق الرسمية',desc:'الرقم الضريبي والسجل التجاري والحسابات البنكية وهويات الفنيين واستمارات السيارات',src:'documents/index.html'},
  {id:'admin',title:'الإدارة',desc:'المستخدمون والصلاحيات والأقسام وإعدادات الموقع',src:'admin/index.html',sup:true},
  {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',sup:true,soon:true}]
 let allowed=[],brand={}
