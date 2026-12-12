@@ -183,7 +183,7 @@ function scale() {   // يصغّر المعاينة لتظهر كاملة في �
   $("#scaler").style.width = (794*s + 2) + "px"; $("#scaler").style.height = (1123*s + 2) + "px";
 }
 function draw() {
-  const pg = $("#page"); pg.innerHTML = `<div class="in">${FORMS[cur].render(state[cur])}</div>` + (docs[cur] ? `<div class="docno">رقم: ${esc(docs[cur].no)}</div>` : "");
+  const pg = $("#page"); pg.innerHTML = `<div class="in">${FORMS[cur].render(state[cur])}</div>` + (docs[cur] ? `<div class="docno" style="top:${cur === "meals" ? 176 : 262}px">رقم: ${esc(docs[cur].no)}</div>` : "");
   const st = $("#docstate"); if (st) st.innerHTML = docs[cur] ? `رقم النموذج <b>${esc(docs[cur].no)}</b> · عند الحفظ يُحدَّث نفس الرقم` : "نموذج جديد · يُخصَّص الرقم التسلسلي عند التنزيل";
   const inn = pg.firstChild, room = 1123 - 56, h = inn.offsetHeight;   // يصغّر المحتوى ليبقى في صفحة واحدة
   if (h > room) { const k = room / h; inn.style.cssText = `transform:scale(${k});transform-origin:top right;width:${100/k}%`; }

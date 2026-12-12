@@ -67,7 +67,7 @@ dialog::backdrop{background:#10213a80;backdrop-filter:blur(3px)}
 .page .lb{background:#e2efda;font-weight:700}.page .lb2{background:#ddebf7}
 .page .tot{background:#eee;font-weight:700;font-size:16px}
 .page .blk{background:#000}
-.page .docno{position:absolute;top:10px;left:36px;direction:ltr;font-weight:700;font-size:15px;border:1.5px solid #000;border-radius:6px;padding:1px 10px;background:#fff;z-index:2}
+.page .docno{position:absolute;top:148px;left:36px;direction:ltr;font-weight:700;font-size:15px;border:1.5px solid #000;border-radius:6px;padding:1px 10px;background:#fff;z-index:2}
 .page .sp{font-weight:700;text-align:center;font-size:16px;margin:2px 0}
 @media print{
  body *{visibility:hidden}.page,.page *{visibility:visible}
