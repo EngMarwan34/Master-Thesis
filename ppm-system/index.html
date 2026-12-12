@@ -282,7 +282,7 @@ function shell(title, html, bar=""){
   const page=location.hash.split('/')[1]||'',nav=(href,text,ico,active)=>`<a class="nav-link ${active?'active':''}" ${active?'aria-current="page"':''} href="${href}" aria-label="${esc(text)}" title="${esc(uiWords[text]&&personal.language==='en'?uiWords[text]:text)}">${icon(ico)}<span>${text}</span></a>`;
   app.innerHTML=`<a class="skip-link" href="#mainContent" onclick="event.preventDefault();document.getElementById('mainContent').focus()">${tr('انتقل إلى المحتوى','Skip to content')}</a><div class="workspace-shell">
     <aside class="sidebar noprint" id="workspaceSidebar"><a class="brand-lockup" href="#/"><img src="${LOGO}" alt="شعار المحتسب"><span>${esc(preferences.display_name)}<small>إدارة الصيانة</small></span></a><div class="nav-caption">مساحة العمل</div><nav aria-label="القائمة الرئيسية">
-    ${nav('#/',me.role==='client'?'تقاريري':'لوحة المتابعة','home',!page)}${me.role!=='client'?nav('#/schedule','جدولة الوقائية','calendar',page==='schedule'):''}${me.role==='supervisor'?nav('#/settings','الإعدادات','tool',page==='settings'):''}${nav('#/preferences',tr('تفضيلاتي','My preferences'),'person',page==='preferences')}</nav>
+    ${nav('#/',me.role==='client'?'تقاريري':'لوحة المتابعة','home',!page)}${me.role!=='client'?nav('#/schedule','جدولة الوقائية','calendar',page==='schedule'):''}${me.role==='supervisor'?nav('#/faults','الأعطال المفتوحة','tool',page==='faults'):''}${me.role==='supervisor'?nav('#/settings','الإعدادات','tool',page==='settings'):''}${nav('#/preferences',tr('تفضيلاتي','My preferences'),'person',page==='preferences')}</nav>
     <div class="sidebar-note">${tr('صيانة منظمة، خدمة أفضل','Organized maintenance, better service')}${preferences.support_phone?`<br><a href="tel:${esc(preferences.support_phone)}">${esc(preferences.support_phone)}</a>`:''}</div><div class="account"><span class="avatar">${esc(me.full_name?.slice(0,1)||'م')}</span><span class="account-details" data-user-content><strong>${esc(me.full_name)}</strong><small>${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr} · ${esc(me.branch||'')}</small></span><button class="icon-button" onclick="logout()" aria-label="${tr('تسجيل الخروج','Sign out')}">${icon('logout')}</button></div></aside>
     <main class="main-content" id="mainContent" tabindex="-1"><header class="workspace-header noprint"><button id="sidebarToggle" class="icon-button sidebar-toggle" aria-controls="workspaceSidebar" aria-expanded="true" aria-label="${tr('طي القائمة أو توسيعها','Collapse or expand navigation')}" onclick="toggleSidebar()">${icon('menu')}</button><div><span class="eyebrow">${esc(preferences.display_name)} / ${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</span><h1>${esc(title)}</h1></div><span class="today">${icon('calendar')}${fmt(new Date())}</span></header><div class="wrap">${html}</div>${bar?`<div class="bar noprint"><div class="inner">${bar}</div></div>`:''}</main></div>`;
   workspaceEnhance();
@@ -297,6 +297,7 @@ async function route(){
     if(page==="preferences") return preferencesPage();
     if(page==="settings")    return await settingsPage(id);
     if(page==="schedule")    return await schedulePage();
+    if(page==="faults"&&me.role==="supervisor") return await faultsPage();
     if(page==="client")      return await clientPage(id);
     if(page==="visit")       return await visitPage(id);
     if(page==="review")      return await reviewPage(id);
@@ -360,8 +361,7 @@ async function homePage(){
   if(me.role==="supervisor"){
     const {data:pending=[]} = await sb.from("visits")
       .select("id,visit_date,client_id,check_out,visit_type,clients(name_ar)").eq("status","submitted").order("check_out");
-    const {data:parts,error:partsError} = await sb.rpc("current_faults");
-    if(partsError) throw new Error("تعذر تحميل حالات الأجهزة. تحقق من تطبيق الترقية 005.");
+    const {data:faultCount} = await sb.rpc("current_faults_count");   // عدّ فقط؛ التفاصيل في صفحة «الأعطال المفتوحة»
     const {data:scheduled,error:scheduleError} = await sb.from("scheduled_visits")
       .select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date");
     if(scheduleError) throw scheduleError;
@@ -370,7 +370,7 @@ async function homePage(){
 
     body += `<div class="kpi">
       <div class="b"><span class="metric-icon">${icon("check")}</span><div class="n">${pending.length}</div><div class="muted">زيارة بانتظار اعتمادك</div></div>
-      <div class="b"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${parts.length}</div><div class="muted">جهاز يحتاج تدخّلًا</div></div>
+      <a class="b" href="#/faults"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${faultCount??"—"}</div><div class="muted">جهاز يحتاج تدخّلًا</div></a>
       <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n">${due.length}</div><div class="muted">زيارة متأخرة لم تبدأ</div></a>
     </div><div style="height:14px"></div>`;
 
@@ -384,17 +384,7 @@ async function homePage(){
           <span class="pill">مراجعة</span></button>`).join("")}</div>`
         : `<p class="empty">لا توجد زيارات بانتظارك.</p>`}</div>`;
 
-    body += `<div class="card"><div class="spread"><h3>أعطال مفتوحة · أحدث حالة لكل جهاز</h3>
-        <div class="row"><button class="btn quiet sm" onclick="showResolutionHistory()">سجل الإغلاق</button><button class="btn quiet sm" onclick="exportParts()">تصدير Excel</button></div></div>
-      ${parts.length?`<div style="overflow:auto"><table class="fault-table"><thead><tr>
-        <th>العميل</th><th>الجهاز</th><th>رقم الأصل</th><th>الحالة</th><th>القطع المطلوبة</th><th>المتابعة</th></tr></thead>
-        <tbody>${parts.map(p=>`<tr>
-          <td data-label="العميل">${esc(p.visits?.clients?.name_ar||"")}</td><td data-label="الجهاز">${esc(p.assets?.name_ar||"")}</td>
-          <td data-label="رقم الأصل">${esc(p.assets?.asset_no||"")}</td>
-          <td data-label="الحالة"><span class="dot ${stateOf(p.condition)?.c}"></span> ${esc(p.condition)}</td>
-          <td data-label="القطع المطلوبة">${esc(p.parts_needed_text||"—")}</td><td><button class="btn quiet sm" onclick="resolveFault('${p.id}')">إغلاق العطل</button></td></tr>`).join("")}</tbody></table></div>`
-        : `<p class="empty">لا توجد أعطال مفتوحة. كل شيء جاهز للزيارة التالية.</p>`}</div>`;
-    window._parts = parts;
+    body += `<a class="card" href="#/faults" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit"><span class="metric-icon warning">${icon("tool")}</span><span style="flex:1"><h3 style="margin:0">أعطال مفتوحة</h3><span class="muted">${faultCount??"—"} جهاز · تُعرض في صفحة مستقلة لتسريع لوحة المتابعة</span></span><span class="btn quiet sm">فتح الصفحة</span></a>`;
   }
 
   body += `<div class="card"><div class="spread"><h3>العملاء</h3>
@@ -409,6 +399,24 @@ async function homePage(){
       : `<p class="empty">لا يوجد عملاء بعد.</p>`}</div>`;
 
   shell("لوحة المتابعة", body);
+}
+
+async function faultsPage(){
+  const {data:parts=[],error:partsError} = await sb.rpc("current_faults");
+  if(partsError) throw new Error("تعذر تحميل حالات الأجهزة. تحقق من تطبيق الترقية 005.");
+  let body = "";
+    body += `<div class="card"><div class="spread"><h3>أعطال مفتوحة · أحدث حالة لكل جهاز</h3>
+        <div class="row"><button class="btn quiet sm" onclick="showResolutionHistory()">سجل الإغلاق</button><button class="btn quiet sm" onclick="exportParts()">تصدير Excel</button></div></div>
+      ${parts.length?`<div style="overflow:auto"><table class="fault-table"><thead><tr>
+        <th>العميل</th><th>الجهاز</th><th>رقم الأصل</th><th>الحالة</th><th>القطع المطلوبة</th><th>المتابعة</th></tr></thead>
+        <tbody>${parts.map(p=>`<tr>
+          <td data-label="العميل">${esc(p.visits?.clients?.name_ar||"")}</td><td data-label="الجهاز">${esc(p.assets?.name_ar||"")}</td>
+          <td data-label="رقم الأصل">${esc(p.assets?.asset_no||"")}</td>
+          <td data-label="الحالة"><span class="dot ${stateOf(p.condition)?.c}"></span> ${esc(p.condition)}</td>
+          <td data-label="القطع المطلوبة">${esc(p.parts_needed_text||"—")}</td><td><button class="btn quiet sm" onclick="resolveFault('${p.id}')">إغلاق العطل</button></td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="empty">لا توجد أعطال مفتوحة. كل شيء جاهز للزيارة التالية.</p>`}</div>`;
+  window._parts = parts;
+  shell("الأعطال المفتوحة", body);
 }
 
 async function clientHome(){
