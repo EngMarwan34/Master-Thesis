@@ -20,10 +20,10 @@ html, n1 = re.subn(r'const SUPABASE_URL = "[^"]*";', 'const SUPABASE_URL = windo
 html, n2 = re.subn(r'const SUPABASE_ANON_KEY = "[^"]*";', 'const SUPABASE_ANON_KEY = window.PORTAL_CONFIG.key;', html)
 if (n1, n2) != (1, 1):
     sys.exit("تعذّر العثور على ثابتي الاتصال في ppm-system/index.html")
-tag = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js'
-if tag not in html:
+html, n3 = re.subn(r'<script src="https://cdn\.jsdelivr\.net/npm/@supabase/supabase-js[^"]*"></script>',
+                   '<script src="../config.js"></script>\n<script src="../lib/supabase.js"></script>', html, count=1)
+if n3 != 1:
     sys.exit("لم أجد وسم supabase-js في ppm-system/index.html")
-html = html.replace(tag, '<script src="../config.js"></script>\n' + tag, 1)
 idx.write_text(html, encoding="utf-8")
 
 # ٢) النماذج
