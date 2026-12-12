@@ -12,7 +12,7 @@ const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const MODULES=[
  {id:'ppm',title:'الصيانة الوقائية',desc:'الزيارات والتقارير والعملاء وجدولة الصيانة',src:'ppm/index.html'},
  {id:'dispatch',title:'جدول الفنيين',desc:'توزيع تذاكر الصيانة على الفنيين أسبوعياً',src:'dispatch/index.html'},
- {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بأرقام تسلسلية وأرشيف',src:'forms/index.html'},
+ {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بأرقام تسلسلية وأرشيف، وقريباً: إجازة وعهدة وسلفة وصيانة',src:'forms/index.html'},
  {id:'admin',title:'الإدارة',desc:'المستخدمون والصلاحيات والأقسام وإعدادات الموقع',src:'admin/index.html',sup:true},
  {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',sup:true,soon:true}]
 let allowed=[],brand={}

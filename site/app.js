@@ -220,6 +220,7 @@ $("#panel").addEventListener("input", e => {
 });
 const tabs = $("#tabs");
 for (const k in FORMS) { const b = document.createElement("button"); b.textContent = FORMS[k].title; b.dataset.k = k; b.onclick = () => go(k); tabs.append(b); }
+for (const t of ["طلب إجازة","زيادة عهدة","طلب سلفة","طلب صيانة"]) { const b = document.createElement("button"); b.className = "soon"; b.disabled = true; b.innerHTML = `${t}<span class="tag">قريباً</span>`; tabs.append(b); }
 function go(k) { cur = k; tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); buildPanel(); draw(); $("#msg").textContent = ""; }
 $("#clr").onclick = () => { if (confirm("بدء نموذج جديد؟ (لن يُحذف المحفوظ في الأرشيف)")) { state[cur] = blank(cur); docs[cur] = null; save(); buildPanel(); draw(); } };
 window.addEventListener("resize", scale);

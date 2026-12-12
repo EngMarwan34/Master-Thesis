@@ -48,6 +48,8 @@ dialog::backdrop{background:#10213a80;backdrop-filter:blur(3px)}
 .arow .no{font-weight:700;color:var(--brand);direction:ltr;min-width:78px}.arow .grow{flex:1;min-width:0}.arow small{display:block;color:var(--mut)}
 .arow button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 12px;font-size:13px}
 .arow button.del{color:#d0495c;border-color:color-mix(in srgb,#d0495c 35%,var(--line))}
+nav button.soon{opacity:.65;cursor:default;display:inline-flex;align-items:center;gap:8px}nav button.soon:hover{background:var(--card)}
+nav .tag{background:var(--brand-soft);color:var(--brand);border-radius:8px;font-size:11px;font-weight:700;padding:0 8px}
 .dacts{display:flex;gap:10px;align-items:center;margin-top:14px}
 @media(max-width:900px){
  body{display:block;height:auto}
