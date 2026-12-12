@@ -35,7 +35,7 @@ async function init(){
   if(!me||!me.active||me.role==='client'){document.body.innerHTML='<div class="lock">لا تملك صلاحية الوصول لهذا القسم.</div>';return}
   canEdit=me.role==='supervisor'
   if(!canEdit){document.body.classList.add('ro');$('add').hidden=true;$('team').hidden=true}
-  $('branchLabel').textContent=me.branch?'فرع '+me.branch:''
+  $('branchLabel').textContent=''
   await load()
   sb.channel('dispatch').on('postgres_changes',{event:'*',schema:'public',table:'dispatch_tickets'},()=>{if(!ghost)load()}).subscribe()
 }

@@ -50,7 +50,7 @@ function restructure(ws, n) {
 const FORMS = {
  meals: {
   title: "بدل وجبة", file: "بدل_وجبة",
-  fields: [["dept","القسم","dept","صيانة المدينة"],["date","التاريخ","date","today"],["client","اسم العميل","text"],["project","اسم المشروع","text"],["project_no","رقم المشروع","text"],["price","قيمة الوجبة الافتراضية","number","25"]],
+  fields: [["dept","القسم","dept"],["date","التاريخ","date","today"],["client","اسم العميل","text"],["project","اسم المشروع","text"],["project_no","رقم المشروع","text"],["price","قيمة الوجبة الافتراضية","number","25"]],
   pics: [["meals",[1,76201,1,9525],[8,1485900,10,28574]]],
   nrows: 10,
   cols: [["name","الاسم","name"],["from","من","date"],["to","إلى","date"],["days","الأيام (تلقائي)","number"],["price","قيمة الوجبة","number"]],

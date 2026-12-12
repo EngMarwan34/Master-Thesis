@@ -69,7 +69,7 @@ function route(){
 function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false});return h<12?'صباح الخير':h<18?'مساء الخير':'مساء النور'}
 async function home(){
   const date=new Date().toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'})
-  $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+ROLE[me.role]+(me.branch?' · فرع '+esc(me.branch):'')+'</p></div>'
+  $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+ROLE[me.role]+'</p></div>'
    +(brand.banner?'<div class="banner">'+esc(brand.banner)+'</div>':'')+'<div class="kpis" id="kpis"></div><h2 class="sec">الأقسام</h2><div class="grid">'+mine().map((m,i)=>
    (m.soon?'<div class="mod soon"':'<a class="mod" href="'+href(m)+'"'+(m.kind==='link'?' target="_blank" rel="noopener"':''))+' style="animation-delay:'+i*60+'ms"><div class="ic">'+svg(m.id)+'</div><h3>'+m.title+(m.soon?'<span class="tag">قريباً</span>':'')+'</h3><p>'+m.desc+'</p>'+(m.soon?'</div>':'</a>')).join('')+'</div>'
   if(me.role==='client'||!allowed.includes('dispatch'))return
