@@ -1,0 +1,15 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المحتسب | البوابة الموحدة</title><link rel="stylesheet" href="portal.css"></head>
+<body>
+<div id="login" hidden><form id="loginForm" class="card"><div class="logo">المحتسب</div><h1>تسجيل الدخول</h1><p class="muted">البوابة الموحدة لأقسام الشركة</p>
+<p id="loginErr" class="err" hidden></p>
+<label>البريد الإلكتروني<input id="email" type="email" autocomplete="username" required></label>
+<label>كلمة المرور<input id="password" type="password" autocomplete="current-password" required></label>
+<button class="primary" type="submit">دخول</button><a href="#" id="forgot">نسيت كلمة المرور؟</a></form></div>
+<div id="shell" hidden>
+<header><button id="menu" aria-label="القائمة">☰</button><a class="brand" href="#/">المحتسب</a><nav id="nav"></nav><span class="spacer"></span><span id="who"></span><button id="logout">خروج</button></header>
+<main id="home"></main><iframe id="frame" title="القسم" hidden></iframe></div>
+<div id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="portal.js"></script></body></html>

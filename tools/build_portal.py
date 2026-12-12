@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""يجمع أقسام البوابة: ينسخ ppm-system → portal/ppm و site → portal/forms (مصدر واحد للحقيقة).
+شغّله بعد أي تعديل على ppm-system/ أو site/ :  python3 tools/build_portal.py"""
+import re, shutil, sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+portal = root / "portal"
+
+def fresh_copy(src, dst, ignore=()):
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*ignore))
+
+# ١) الصيانة الوقائية — بنفس الملفات، مع ربط الاتصال بإعداد البوابة المشترك
+fresh_copy(root / "ppm-system", portal / "ppm", ignore=("tests", "sql", "seed", "supabase", "README.md"))
+idx = portal / "ppm" / "index.html"
+html = idx.read_text(encoding="utf-8")
+html, n1 = re.subn(r'const SUPABASE_URL = "[^"]*";', 'const SUPABASE_URL = window.PORTAL_CONFIG.url;', html)
+html, n2 = re.subn(r'const SUPABASE_ANON_KEY = "[^"]*";', 'const SUPABASE_ANON_KEY = window.PORTAL_CONFIG.key;', html)
+if (n1, n2) != (1, 1):
+    sys.exit("تعذّر العثور على ثابتي الاتصال في ppm-system/index.html")
+tag = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js'
+if tag not in html:
+    sys.exit("لم أجد وسم supabase-js في ppm-system/index.html")
+html = html.replace(tag, '<script src="../config.js"></script>\n' + tag, 1)
+idx.write_text(html, encoding="utf-8")
+
+# ٢) النماذج
+fresh_copy(root / "site", portal / "forms", ignore=("README.md",))
+print("تم: portal/ppm و portal/forms جاهزان")

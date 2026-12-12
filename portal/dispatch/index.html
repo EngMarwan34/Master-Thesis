@@ -1,0 +1,16 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المحتسب | جدول الفنيين</title>
+<link rel="stylesheet" href="dispatch.css">
+<main><section class="heading"><h1>جدول الفنيين</h1><small class="demo" id="branchLabel"></small><span class="spacer"></span><button id="team" data-i="users">الفنيون</button><button id="add" class="primary" data-i="plus">تذكرة جديدة</button></section>
+<div class="layout">
+<aside><div class="inbox"><h2 data-i="tray">التذاكر الجديدة</h2><b id="count"></b><span class="spacer"></span><small class="open">Live</small></div>
+<div class="tools"><label class="search" data-i="search"><input type="search" id="query" placeholder="بحث باسم العميل أو الجهاز أو الرقم..." aria-label="البحث في التذاكر"></label><button id="filter" data-i="filter" aria-label="تصفية"></button></div>
+<div id="tickets"></div></aside>
+<article><div class="week"><b id="period"></b><span class="spacer"></span><button id="today">اليوم</button><button id="prev" aria-label="الأسبوع السابق" data-i="right"></button><button id="next" aria-label="الأسبوع التالي" data-i="left"></button></div>
+<div id="days"></div>
+<div class="scroller"><div id="grid"></div></div>
+<footer id="summary"></footer></article></div></main>
+<dialog><form id="form"><div class="bar"><h2 id="title"></h2><span class="spacer"></span><button type="button" id="close" data-i="x" aria-label="إغلاق"></button></div><div id="fields"></div><div class="bar"><button class="primary" id="submit"></button><span id="extra"></span></div></form></dialog>
+<div id="toast" role="status"></div>
+<script src="../config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="dispatch.js"></script></html>
