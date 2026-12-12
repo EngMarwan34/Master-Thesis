@@ -5,7 +5,7 @@
 -- =====================================================================
 
 alter table profiles add column if not exists specialty text
-  check (specialty is null or specialty in ('تبريد','معدات طبخ','معدات غسيل','كهرباء'));
+  check (specialty is null or specialty in ('تبريد','معدات طبخ','معدات مغاسل'));
 
 create table if not exists dispatch_tickets (
   id            bigint generated always as identity (start with 18433) primary key,
@@ -13,7 +13,7 @@ create table if not exists dispatch_tickets (
   client_name   text not null,
   device        text not null default '',
   category      text not null default 'تبريد'
-                check (category in ('تبريد','معدات طبخ','معدات غسيل','كهرباء')),
+                check (category in ('تبريد','معدات طبخ','معدات مغاسل')),
   priority      text not null default 'عادية' check (priority in ('عاجلة','مرتفعة','عادية')),
   status        text not null default 'new' check (status in ('new','scheduled','done','cancelled')),
   branch        text,

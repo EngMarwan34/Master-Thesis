@@ -6,13 +6,12 @@
 //          "category":"تبريد","priority":"عاجلة","notes":"...","branch":"المدينة المنورة"}]}
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
-const CATS = ["تبريد", "معدات طبخ", "معدات غسيل", "كهرباء"];
+const CATS = ["تبريد", "معدات طبخ", "معدات مغاسل"];
 const PRIOS = ["عاجلة", "مرتفعة", "عادية"];
 const ALIAS: Record<string, string> = {
   refrigeration: "تبريد", cooling: "تبريد", cold: "تبريد", "تكييف": "تبريد",
   cooking: "معدات طبخ", "طبخ": "معدات طبخ", kitchen: "معدات طبخ",
-  laundry: "معدات غسيل", washing: "معدات غسيل", "غسيل": "معدات غسيل",
-  electrical: "كهرباء", electric: "كهرباء",
+  laundry: "معدات مغاسل", washing: "معدات مغاسل", "غسيل": "معدات مغاسل", "معدات غسيل": "معدات مغاسل", "مغاسل": "معدات مغاسل",
   urgent: "عاجلة", high: "مرتفعة", normal: "عادية",
 };
 const norm = (v: unknown, list: string[], dflt: string) => {

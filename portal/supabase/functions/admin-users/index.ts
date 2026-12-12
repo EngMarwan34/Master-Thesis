@@ -52,7 +52,7 @@ Deno.serve(async req=>{
       const {data,error}=await admin.auth.admin.createUser({email,password:b.password,email_confirm:true,user_metadata:{full_name:name}});
       if(error||!data.user)return R({error:error?.message||'تعذر إنشاء الحساب'},400);
       const id=data.user.id;
-      const {error:pe}=await admin.from('profiles').insert({id,full_name:name,phone:b.phone||null,role,branch:me.branch,specialty:b.specialty||null,client_id:b.client_id||null,active:true});
+      const {error:pe}=await admin.from('profiles').insert({id,full_name:name,phone:b.phone||null,role,branch:me.branch,specialties:(Array.isArray(b.specialties)?b.specialties:[]).filter((x:string)=>['تبريد','معدات طبخ','معدات مغاسل'].includes(x)),client_id:b.client_id||null,active:true});
       if(pe){await admin.auth.admin.deleteUser(id);return R({error:'تعذر حفظ الملف الشخصي: '+pe.message},400);}
       const mods=Array.isArray(b.modules)?b.modules:[];
       if(mods.length)await admin.from('user_modules').insert(mods.map((m:string)=>({user_id:id,module_id:m})));

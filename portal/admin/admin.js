@@ -4,6 +4,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')|
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme)document.documentElement.dataset.theme=e.data.portalTheme})
 const toast=m=>{const t=$('#toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',3800)}
 const ROLES={supervisor:'مشرف',technician:'فني',client:'عميل'}
+const CATS=['تبريد','معدات طبخ','معدات مغاسل']
 const DEPTS=['صيانة الرياض','صيانة جدة','صيانة المدينة','صيانة الخبر']
 let users=[],mods=[],grants={},clients=[],emails={},filter=''
 async function api(body){const {data:{session}}=await sb.auth.getSession()
@@ -19,7 +20,7 @@ function renderUsers(){
   const cnt=r=>users.filter(u=>u.role===r).length
   const chips=[['','الكل ('+users.length+')'],['technician','الفنيون ('+cnt('technician')+')'],['supervisor','المشرفون ('+cnt('supervisor')+')'],['client','العملاء ('+cnt('client')+')']]
   $('#users').innerHTML='<div class="tabs">'+chips.map(([k,l])=>'<button data-flt="'+k+'" class="'+(filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
-  +users.filter(u=>!filter||u.role===filter).map(u=>'<div class="card urow"><div class="face">'+esc(u.full_name.trim().slice(0,1))+'</div><div class="grow"><b>'+esc(u.full_name)+'</b><small dir="auto">'+esc(emails[u.id]||'')+'</small><small>'+ROLES[u.role]+(u.specialty?' · '+esc(u.specialty):'')+(u.phone?' · '+esc(u.phone):'')+'</small><div>'+(u.active?'':'<span class="chip off">موقوف</span>')
+  +users.filter(u=>!filter||u.role===filter).map(u=>'<div class="card urow"><div class="face">'+esc(u.full_name.trim().slice(0,1))+'</div><div class="grow"><b>'+esc(u.full_name)+'</b><small dir="auto">'+esc(emails[u.id]||'')+'</small><small>'+ROLES[u.role]+((u.specialties||[]).length?' · '+esc(u.specialties.join('، ')):'')+(u.phone?' · '+esc(u.phone):'')+'</small><div>'+(u.active?'':'<span class="chip off">موقوف</span>')
    +(u.role==='supervisor'?'<span class="chip">كل الأقسام</span>':(grants[u.id]||[]).map(id=>'<span class="chip">'+esc((mods.find(m=>m.id===id)||{}).title||id)+'</span>').join('')||'<span class="chip off">بلا صلاحيات</span>')+'</div></div><button data-edit="'+u.id+'">تعديل</button><button data-pw="'+u.id+'">كلمة المرور</button><button data-del="'+u.id+'" class="danger">حذف</button></div>').join('')}
 function modChecks(sel,sup){return '<div class="mods">'+mods.map(m=>'<label><input type="checkbox" name="mod" value="'+m.id+'" '+((sel||[]).includes(m.id)||sup?'checked':'')+(sup?' disabled':'')+'>'+esc(m.title)+'</label>').join('')+'</div>'+(sup?'<p class="hint">المشرف يملك كل الأقسام دائماً (بما فيها الإدارة).</p>':'')}
 function userForm(u){
@@ -27,16 +28,16 @@ function userForm(u){
   $('#dform').innerHTML='<h2>'+(n?'حساب جديد':'تعديل: '+esc(u.full_name))+'</h2><div class="f">'
    +(n?'<label>البريد الإلكتروني<input name="email" type="email" required dir="ltr"></label><label>كلمة المرور (8 أحرف+)<input name="password" type="text" minlength="8" required dir="ltr"></label>':'')
    +(n?'':'<label>البريد الإلكتروني (للدخول)<input name="email" type="email" required dir="ltr" value="'+esc(emails[u.id])+'"></label>')+'<label>الاسم<input name="full_name" required value="'+esc(u?.full_name)+'"></label><div class="two"><label>الدور<select name="role">'+Object.entries(ROLES).map(([k,v])=>'<option value="'+k+'" '+((u?.role||'technician')===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
-   +'<label>الجوال<input name="phone" dir="ltr" value="'+esc(u?.phone)+'"></label></div><div class="two"><label>التخصص (للفنيين)<select name="specialty"><option value="">—</option>'+['تبريد','معدات طبخ','معدات غسيل','كهرباء'].map(x=>'<option '+(u?.specialty===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
+   +'<label>الجوال<input name="phone" dir="ltr" value="'+esc(u?.phone)+'"></label></div><div class="two"><label>التخصصات (للفنيين)<div class="mods">'+CATS.map(x=>'<label><input type="checkbox" name="spec" value="'+x+'" '+((u?.specialties||[]).includes(x)?'checked':'')+'>'+x+'</label>').join('')+'</div></label>'
    +'<label>العميل المرتبط (لحسابات العملاء)<select name="client_id"><option value="">—</option>'+clients.map(c=>'<option value="'+c.id+'" '+(u?.client_id===c.id?'selected':'')+'>'+esc(c.name_ar)+'</option>').join('')+'</select></label></div>'
    +(n?'':'<label><span><input type="checkbox" name="active" '+(u.active?'checked':'')+' style="width:auto;min-height:0"> الحساب مفعّل</span></label>')
    +'<div><b>الأقسام المسموحة</b>'+modChecks(n?[]:grants[u.id],sup)+'</div></div><div class="acts"><button value="cancel" type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit" value="ok">حفظ</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const f=new FormData($('#dform')),mv=f.getAll('mod'),btn=$('#sv');btn.disabled=true
     try{
-      if(n){await api({action:'create',email:f.get('email'),password:f.get('password'),full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone'),specialty:f.get('specialty')||null,client_id:f.get('client_id')||null,modules:mv})}
+      if(n){await api({action:'create',email:f.get('email'),password:f.get('password'),full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone'),specialties:f.getAll('spec'),client_id:f.get('client_id')||null,modules:mv})}
       else{const em=String(f.get('email')||'').trim().toLowerCase();if(em&&em!==(emails[u.id]||'').toLowerCase())await api({action:'update_email',user_id:u.id,email:em})
-        const p={full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone')||null,specialty:f.get('specialty')||null,client_id:f.get('client_id')||null,active:f.get('active')==='on'}
+        const p={full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone')||null,specialties:f.getAll('spec'),client_id:f.get('client_id')||null,active:f.get('active')==='on'}
         const {error}=await sb.from('profiles').update(p).eq('id',u.id);if(error)throw error
         if(!sup){await sb.from('user_modules').delete().eq('user_id',u.id)
           if(mv.length){const {error:e2}=await sb.from('user_modules').insert(mv.map(m=>({user_id:u.id,module_id:m})));if(e2)throw e2}}}

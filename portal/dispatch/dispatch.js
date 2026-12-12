@@ -12,7 +12,7 @@ heat:'M12 2q0 6-5 9L5 8q-6 13 7 14 14-1 6-15l-1 4zM12 22q-5-1 0-8 5 7 0 8',
 wash:'M4 2h16v20H4zM4 7h16M7 5h1m4 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10M7 14q2-2 5 0t5 0',power:'M14 2 4 14h7l-1 8 10-13h-7z'}
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='grip'?3:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 document.querySelectorAll('[data-i]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.i)))
-const categories=['تبريد','معدات طبخ','معدات غسيل','كهرباء'],icons=['cold','heat','wash','power'],priority=['عاجلة','مرتفعة','عادية']
+const categories=['تبريد','معدات طبخ','معدات مغاسل'],icons=['cold','heat','wash'],priority=['عاجلة','مرتفعة','عادية']
 const colors=['#e6f2ff #17548f #4494e6','#fff0df #914714 #ed9239','#f1ebff #673ca3 #9b73e6','#def6ee #126952 #24ac88']
 const color=i=>{const [bg,ink,a]=colors[i<0?0:i].split(' ');return 'style="--accent:'+a+'"'}
 const esc=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
@@ -42,7 +42,7 @@ async function init(){
 async function load(){
   const a=start(date),from=key(a),to=key(shift(a,6))
   const [t,i,w]=await Promise.all([
-    sb.from('profiles').select('id,full_name,specialty,branch').eq('role','technician').eq('active',true).order('full_name'),
+    sb.from('profiles').select('id,full_name,specialties,branch').eq('role','technician').eq('active',true).order('full_name'),
     sb.from('dispatch_tickets').select('*').eq('status','new').order('id',{ascending:false}),
     sb.from('dispatch_tickets').select('*').in('status',['scheduled','done']).gte('scheduled_date',from).lte('scheduled_date',to)])
   const err=t.error||i.error||w.error;if(err){toast('تعذّر التحميل: '+err.message);return}
@@ -62,8 +62,8 @@ function render(){
   $('days').innerHTML=days.map((d,i)=>'<button data-day="'+i+'" class="'+(i===date.getDay()?'selected ':'')+(key(shift(a,i))===key(today)?'today':'')+'">'+d+'<b>'+shift(a,i).getDate()+'</b></button>').join('')
   let html='<div class="th">'+icon('users')+'الفني</div>'+times.map(x=>'<div class="th">'+icon('clock')+'<span dir="ltr">'+x+'</span></div>').join(''),num=0
   team.forEach(tc=>{
-    const c=cIdx(tc.specialty)
-    html+='<div class="cell tech" '+color(c)+'><b class="face">'+esc(tc.full_name.split(/\s+/).slice(0,2).map(x=>x[0]).join(' '))+'</b><div><strong>'+esc(tc.full_name)+'</strong><small>'+(tc.specialty||'غير محدد')+'</small></div></div>'
+    const c=cIdx((tc.specialties||[])[0])
+    html+='<div class="cell tech" '+color(c)+'><b class="face">'+esc(tc.full_name.split(/\s+/).slice(0,2).map(x=>x[0]).join(' '))+'</b><div><strong>'+esc(tc.full_name)+'</strong><small>'+((tc.specialties||[]).join(' · ')||'غير محدد')+'</small></div></div>'
     times.forEach((time,j)=>{
       const slot=key(date)+'_'+tc.id+'_'+j,t=week.find(t=>t.technician_id===tc.id&&t.scheduled_date===key(date)&&t.slot===j)
       if(t)num++
@@ -111,8 +111,8 @@ $('add').onclick=()=>modal('تذكرة جديدة',input('اسم العميل','
   const row={client_name:f.name.trim(),device:f.device.trim(),category:categories[+f.c],priority:priority[+f.p],notes:f.notes.trim()||null,crm_ref:f.ref.trim()||null,branch:me.branch||null}
   const {error}=await sb.from('dispatch_tickets').insert(row);if(error)return toast(error.code==='23505'?'رقم CRM مسجّل مسبقاً':'تعذّرت الإضافة: '+error.message)
   filter=level=-1;$('query').value='';cancel();load()})
-$('team').onclick=()=>modal('تخصصات الفنيين',team.map((t,i)=>'<div class="bar"><b style="flex:1">'+esc(t.full_name)+'</b>'+select('','s'+i,['—',...categories],t.specialty?categories.indexOf(t.specialty)+1:0)+'</div>').join('')||'<div class="empty">لا يوجد فنيون</div>','حفظ',async f=>{
-  for(const [i,t] of team.entries()){const v=+f['s'+i],s=v?categories[v-1]:null;if(s!==(t.specialty||null)){const {error}=await sb.rpc('dispatch_set_specialty',{p_id:t.id,p_specialty:s});if(error)return toast('تعذّر الحفظ: '+error.message)}}
+$('team').onclick=()=>modal('تخصصات الفنيين (يمكن اختيار أكثر من تخصص)',team.map((t,i)=>'<div style="display:grid;gap:6px"><b>'+esc(t.full_name)+'</b><div style="display:flex;gap:14px;flex-wrap:wrap">'+categories.map(c=>'<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" style="width:auto;min-height:0" data-t="'+i+'" value="'+c+'" '+((t.specialties||[]).includes(c)?'checked':'')+'>'+c+'</label>').join('')+'</div></div>').join('')||'<div class="empty">لا يوجد فنيون</div>','حفظ',async()=>{
+  for(const [i,t] of team.entries()){const v=[...$('fields').querySelectorAll('input[data-t="'+i+'"]:checked')].map(x=>x.value),old=t.specialties||[];if(v.join('|')!==old.join('|')){const {error}=await sb.rpc('dispatch_set_specialties',{p_id:t.id,p_specialties:v});if(error)return toast('تعذّر الحفظ: '+error.message)}}
   load()})
 $('tickets').onclick=e=>{const el=e.target.closest('[data-id]');if(el&&canEdit)selected==el.dataset.id?cancel():choose(el.dataset.id)}
 $('grid').onclick=e=>{
@@ -127,7 +127,7 @@ $('grid').onclick=e=>{
     else modal('تذكرة #'+(t.crm_ref||t.id),info,'',null)
     return}
   if(!canEdit)return
-  const a=inbox.slice().sort((x,y)=>(cIdx(y.category)===cIdx(tc.specialty))-(cIdx(x.category)===cIdx(tc.specialty)))
+  const a=inbox.slice().sort((x,y)=>((tc.specialties||[]).includes(y.category))-((tc.specialties||[]).includes(x.category)))
   if(!a.length)return toast('لا توجد تذاكر متاحة')
   modal(tc.full_name+' — '+times[j],select('اختر تذكرة','id',a.map(x=>x.client_name+' — '+x.device+' #'+(x.crm_ref||x.id)),0),'حجز الموعد',f=>setSlot(a[f.id].id,slot))
 }
