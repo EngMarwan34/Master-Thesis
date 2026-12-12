@@ -14,7 +14,7 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 document.querySelectorAll('[data-i]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.i)))
 const categories=['تبريد','معدات طبخ','معدات غسيل','كهرباء'],icons=['cold','heat','wash','power'],priority=['عاجلة','مرتفعة','عادية']
 const colors=['#e6f2ff #17548f #4494e6','#fff0df #914714 #ed9239','#f1ebff #673ca3 #9b73e6','#def6ee #126952 #24ac88']
-const color=i=>{const [bg,ink,a]=colors[i<0?0:i].split(' ');return 'style="--bg:'+bg+';--ink:'+ink+';--accent:'+a+'"'}
+const color=i=>{const [bg,ink,a]=colors[i<0?0:i].split(' ');return 'style="--accent:'+a+'"'}
 const esc=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 const times=['08:00 ص','10:00 ص','01:00 م','03:00 م'],days=['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت']
 const pad=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
@@ -25,7 +25,10 @@ const cIdx=c=>Math.max(0,categories.indexOf(c)),pIdx=p=>Math.max(0,priority.inde
 let me,team=[],inbox=[],week=[],date=today,selected=null,filter=-1,level=-1,timer,drag=null,canEdit=false
 const get=id=>[...inbox,...week].find(t=>t.id==id)
 
+try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}
+addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme)document.documentElement.dataset.theme=e.data.portalTheme})
 async function init(){
+  $('tickets').innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>'
   const {data:{session}}=await sb.auth.getSession()
   if(!session){document.body.innerHTML='<div class="lock">سجّل الدخول من البوابة أولاً.</div>';return}
   me=(await sb.from('profiles').select('*').eq('id',session.user.id).single()).data
@@ -56,7 +59,7 @@ function list(){
 function render(){
   list();const a=start(date),b=shift(a,6)
   $('period').innerHTML=icon('cal')+a.getDate()+' '+(month(a)!=month(b)?month(a):'')+' – '+b.getDate()+' '+month(b)+' '+b.getFullYear()
-  $('days').innerHTML=days.map((d,i)=>'<button data-day="'+i+'" class="'+(i===date.getDay()?'selected':'')+'">'+d+'<b>'+shift(a,i).getDate()+'</b></button>').join('')
+  $('days').innerHTML=days.map((d,i)=>'<button data-day="'+i+'" class="'+(i===date.getDay()?'selected ':'')+(key(shift(a,i))===key(today)?'today':'')+'">'+d+'<b>'+shift(a,i).getDate()+'</b></button>').join('')
   let html='<div class="th">'+icon('users')+'الفني</div>'+times.map(x=>'<div class="th">'+icon('clock')+'<span dir="ltr">'+x+'</span></div>').join(''),num=0
   team.forEach(tc=>{
     const c=cIdx(tc.specialty)

@@ -3,6 +3,7 @@
 // المتطلبات: Node 18+ و npm i @supabase/supabase-js ، وأن تكون سكربتات SQL قد شُغّلت على المشروع الجديد.
 // مفاتيح service_role سرّية: شغّل السكربت على جهازك ولا ترسلها في أي محادثة.
 // الآمن للتكرار: يستخدم upsert بالمعرّفات نفسها.
+// ⚠ المشروع القديم للقراءة فقط: السكربت لا يكتب فيه ولا يحذف منه أي شيء إطلاقاً (كل الكتابة على الجديد).
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 

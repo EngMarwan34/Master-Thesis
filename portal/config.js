@@ -1,5 +1,5 @@
-/* ضع هنا بيانات مشروع Supabase الجديد (Project Settings ← API). المفتاح العام (anon/publishable) مصمم ليكون ظاهراً. */
+/* إعدادات مشروع Supabase للبوابة (المفتاح العام مصمم ليكون ظاهراً؛ الحماية عبر RLS). */
 window.PORTAL_CONFIG = {
-  url: "https://YOUR-PROJECT-REF.supabase.co",
-  key: "YOUR-PUBLISHABLE-OR-ANON-KEY"
+  url: "https://tpchcxvzkgorvxfucalo.supabase.co",
+  key: "sb_publishable_PJOZiXpRuuF4GaGbET0cSw_0jCg2mAc"
 };

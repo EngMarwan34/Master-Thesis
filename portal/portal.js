@@ -1,45 +1,79 @@
 const $=id=>document.getElementById(id)
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 const sb=window.supabase.createClient(PORTAL_CONFIG.url,PORTAL_CONFIG.key)
-/* سجل الأقسام: لإضافة قسم جديد أضف سطراً هنا (src = مجلد القسم داخل البوابة).
-   roles: من يراه. soon:true يعرضه كبطاقة «قريباً» بلا رابط. */
+const ICONS={
+ ppm:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+ dispatch:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h3M8 17.5h6"/>',
+ forms:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
+ cars:'<path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7.5 13h.01M16.5 13h.01"/>'}
+const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[k]+'</svg>'
+/* سجل الأقسام: لإضافة قسم جديد أضف سطراً هنا (src = صفحة القسم داخل البوابة). soon:true = بطاقة «قريباً». */
 const MODULES=[
- {id:'ppm',title:'الصيانة الوقائية',icon:'🛠️',desc:'الزيارات والتقارير والعملاء والجدولة',src:'ppm/index.html',roles:['supervisor','technician','client']},
- {id:'dispatch',title:'جدول الفنيين',icon:'📅',desc:'توزيع تذاكر الصيانة على الفنيين',src:'dispatch/index.html',roles:['supervisor','technician']},
- {id:'forms',title:'النماذج',icon:'📝',desc:'ساعات إضافية، بدل وجبة، طلب شراء وغيرها',src:'forms/index.html',roles:['supervisor','technician']},
- {id:'cars',title:'السيارات',icon:'🚗',desc:'إدارة سيارات الشركة',roles:['supervisor'],soon:true}]
+ {id:'ppm',title:'الصيانة الوقائية',desc:'الزيارات والتقارير والعملاء وجدولة الصيانة',src:'ppm/index.html',roles:['supervisor','technician','client']},
+ {id:'dispatch',title:'جدول الفنيين',desc:'توزيع تذاكر الصيانة على الفنيين أسبوعياً',src:'dispatch/index.html',roles:['supervisor','technician']},
+ {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بتنزيل PDF وExcel',src:'forms/index.html',roles:['supervisor','technician']},
+ {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',roles:['supervisor'],soon:true}]
 let me=null
-const toast=m=>{const t=$('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4000)}
+const toast=m=>{const t=$('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4200)}
 const mine=()=>MODULES.filter(m=>m.roles.includes(me.role))
+const ROLE={supervisor:'مشرف',technician:'فني',client:'عميل'}
+const riyadhToday=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})
+
 async function boot(){
-  const {data:{session}}=await sb.auth.getSession()
-  if(!session)return showLogin()
-  const {data:p}=await sb.from('profiles').select('*').eq('id',session.user.id).single()
-  if(!p||!p.active){await sb.auth.signOut();return showLogin('الحساب غير مفعّل أو لا يملك صلاحيات. راجع المشرف.')}
-  me=p;$('login').hidden=true;$('shell').hidden=false
-  $('who').textContent=p.full_name
-  $('nav').innerHTML=mine().filter(m=>!m.soon).map(m=>'<a href="#/'+m.id+'" data-id="'+m.id+'">'+m.title+'</a>').join('')
-  addEventListener('hashchange',route);route()
+  try{
+    const {data:{session}}=await sb.auth.getSession()
+    if(location.hash.includes('type=recovery')&&session)return recoveryScreen()
+    if(!session)return showLogin()
+    const {data:p}=await sb.from('profiles').select('*').eq('id',session.user.id).single()
+    if(!p||!p.active){await sb.auth.signOut();return showLogin('الحساب غير مفعّل أو لا يملك صلاحيات. راجع المشرف.')}
+    me=p;$('login').hidden=true;$('shell').hidden=false
+    $('who').textContent=p.full_name;$('avatar').textContent=[...p.full_name.trim().split(/\s+/).slice(0,2).map(x=>x[0])].join('')
+    $('nav').innerHTML='<a href="#/" data-id="">الرئيسية</a>'+mine().filter(m=>!m.soon).map(m=>'<a href="#/'+m.id+'" data-id="'+m.id+'">'+m.title+'</a>').join('')
+    addEventListener('hashchange',route);route()
+  }catch(e){showLogin('تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.')}
+  finally{$('boot').classList.add('gone')}
 }
 function showLogin(msg){$('shell').hidden=true;$('login').hidden=false;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
+function recoveryScreen(){
+  showLogin();$('loginForm').innerHTML='<img class="auth-logo" src="logo.png" alt=""><h1>كلمة مرور جديدة</h1><p class="muted">اختر كلمة مرور قوية لحسابك</p><p id="loginErr" class="err" hidden></p><label>كلمة المرور الجديدة<input id="np" type="password" minlength="8" autocomplete="new-password" dir="ltr" required></label><button class="primary" type="submit">حفظ والدخول</button>'
+  $('loginForm').onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.updateUser({password:$('np').value})
+    if(error){$('loginErr').hidden=false;$('loginErr').textContent='تعذّر الحفظ: '+error.message;return}
+    location.hash='#/';location.reload()}
+}
 function route(){
-  const id=(location.hash.match(/^#\/(\w+)/)||[])[1],m=mine().find(x=>x.id===id&&!x.soon)
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.dataset.id===id));$('nav').classList.remove('open')
-  if(!m){$('frame').hidden=true;$('frame').removeAttribute('src');$('home').hidden=false;return home()}
-  $('home').hidden=true;$('frame').hidden=false
-  if($('frame').dataset.id!==m.id){$('frame').dataset.id=m.id;$('frame').src=m.src}
+  const id=(location.hash.match(/^#\/(\w+)/)||[])[1]||'',m=mine().find(x=>x.id===id&&!x.soon)
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.dataset.id===(m?id:'')));$('nav').classList.remove('open')
+  if(!m){$('frame').hidden=true;$('frame').dataset.id='';$('frame').removeAttribute('src');$('bar').hidden=true;$('home').hidden=false;document.title='المحتسب | البوابة الموحدة';return home()}
+  $('home').hidden=true;$('frame').hidden=false;document.title='المحتسب | '+m.title
+  if($('frame').dataset.id!==m.id){$('frame').dataset.id=m.id;$('bar').hidden=false;$('frame').onload=()=>$('bar').hidden=true;$('frame').src=m.src}
 }
-function home(){
-  $('home').innerHTML='<h1>أهلاً '+esc(me.full_name)+'</h1><p>اختر القسم الذي تريد العمل عليه.</p><div class="grid">'+mine().map(m=>
-   (m.soon?'<div class="mod soon">':'<a class="mod" href="#/'+m.id+'">')+'<div class="ic">'+m.icon+'</div><h2>'+m.title+(m.soon?' <span class="soon-tag">قريباً</span>':'')+'</h2><p>'+m.desc+'</p>'+(m.soon?'</div>':'</a>')).join('')+'</div>'
+function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false});return h<12?'صباح الخير':h<18?'مساء الخير':'مساء النور'}
+async function home(){
+  const date=new Date().toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'})
+  $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+ROLE[me.role]+(me.branch?' · فرع '+esc(me.branch):'')+'</p></div>'
+   +'<div class="kpis" id="kpis"></div><h2 class="sec">الأقسام</h2><div class="grid">'+mine().map((m,i)=>
+   (m.soon?'<div class="mod soon"':'<a class="mod" href="#/'+m.id+'"')+' style="animation-delay:'+i*60+'ms"><div class="ic">'+svg(m.id)+'</div><h3>'+m.title+(m.soon?'<span class="tag">قريباً</span>':'')+'</h3><p>'+m.desc+'</p>'+(m.soon?'</div>':'</a>')).join('')+'</div>'
+  if(me.role==='client')return
+  const cnt=(q)=>Promise.resolve(q).then(r=>r.error?'—':(r.count??0))
+  const today=riyadhToday()
+  const [a,b,c]=await Promise.all([
+    cnt(sb.from('dispatch_tickets').select('id',{count:'exact',head:true}).eq('status','new')),
+    cnt(sb.from('dispatch_tickets').select('id',{count:'exact',head:true}).eq('scheduled_date',today).eq('status','scheduled')),
+    cnt(sb.from('visits').select('id',{count:'exact',head:true}).eq('status','submitted'))])
+  const k=[['تذاكر جديدة بانتظار الجدولة',a],['مهام اليوم',b]].concat(me.role==='supervisor'?[['تقارير بانتظار الاعتماد',c]]:[])
+  if($('kpis'))$('kpis').innerHTML=k.map(([l,v],i)=>'<div class="kpi" style="animation-delay:'+i*70+'ms"><b>'+v+'</b><span>'+l+'</span></div>').join('')
 }
-$('loginForm').onsubmit=async e=>{e.preventDefault()
+$('loginForm').onsubmit=async e=>{e.preventDefault();const btn=$('loginBtn');btn.disabled=true;btn.textContent='جارٍ الدخول…'
   const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value})
+  btn.disabled=false;btn.textContent='دخول'
   if(error){$('loginErr').hidden=false;$('loginErr').textContent='تعذر الدخول: تحقق من البريد وكلمة المرور';return}
-  location.hash='#/';boot()}
+  if(!location.hash.startsWith('#/'))location.hash='#/';boot()}
+$('showPw').onclick=()=>{const i=$('password');i.type=i.type==='password'?'text':'password'}
 $('forgot').onclick=async e=>{e.preventDefault();const email=$('email').value.trim()||prompt('أدخل بريدك المسجّل')
   if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})
-  toast(error?'تعذر الإرسال: '+error.message:'أُرسل رابط الاستعادة إلى بريدك')}
+  toast(error?'تعذر الإرسال: '+error.message:'أُرسل رابط الاستعادة إلى بريدك — تفقّد الوارد أو الرسائل غير المرغوبة')}
 $('logout').onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()}
 $('menu').onclick=()=>$('nav').classList.toggle('open')
+$('theme').onclick=()=>{const d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('portal-theme',n)}catch(e){}
+  try{$('frame').contentWindow.postMessage({portalTheme:n},location.origin)}catch(e){}}
 boot()

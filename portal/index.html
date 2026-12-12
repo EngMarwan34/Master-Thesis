@@ -1,14 +1,32 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>المحتسب | البوابة الموحدة</title><link rel="stylesheet" href="portal.css"></head>
+<meta name="theme-color" content="#255ee8"><title>المحتسب | البوابة الموحدة</title>
+<link rel="icon" href="logo.png"><link rel="stylesheet" href="portal.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}</script></head>
 <body>
-<div id="login" hidden><form id="loginForm" class="card"><div class="logo">المحتسب</div><h1>تسجيل الدخول</h1><p class="muted">البوابة الموحدة لأقسام الشركة</p>
-<p id="loginErr" class="err" hidden></p>
-<label>البريد الإلكتروني<input id="email" type="email" autocomplete="username" required></label>
-<label>كلمة المرور<input id="password" type="password" autocomplete="current-password" required></label>
-<button class="primary" type="submit">دخول</button><a href="#" id="forgot">نسيت كلمة المرور؟</a></form></div>
+<div id="boot" aria-hidden="true"><img src="logo.png" alt=""><i></i></div>
+<section id="login" hidden><form id="loginForm" class="auth" novalidate>
+  <img class="auth-logo" src="logo.png" alt="المحتسب">
+  <h1>مرحباً بعودتك</h1><p class="muted">سجّل الدخول للوصول إلى أقسام الشركة</p>
+  <p id="loginErr" class="err" role="alert" hidden></p>
+  <label>البريد الإلكتروني<input id="email" type="email" autocomplete="username" required dir="ltr"></label>
+  <label>كلمة المرور<span class="pw"><input id="password" type="password" autocomplete="current-password" required dir="ltr"><button type="button" id="showPw" aria-label="إظهار كلمة المرور"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+  <button class="primary" id="loginBtn" type="submit">دخول</button>
+  <a href="#" id="forgot">نسيت كلمة المرور؟</a>
+</form></section>
 <div id="shell" hidden>
-<header><button id="menu" aria-label="القائمة">☰</button><a class="brand" href="#/">المحتسب</a><nav id="nav"></nav><span class="spacer"></span><span id="who"></span><button id="logout">خروج</button></header>
-<main id="home"></main><iframe id="frame" title="القسم" hidden></iframe></div>
+  <header>
+    <button id="menu" class="ghost" aria-label="القائمة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="#/"><img src="logo.png" alt="">المحتسب</a>
+    <nav id="nav" aria-label="الأقسام"></nav>
+    <span class="spacer"></span>
+    <button id="theme" class="ghost" aria-label="تبديل الوضع الداكن"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    <div class="user"><b id="avatar"></b><span id="who"></span></div>
+    <button id="logout" class="ghost">خروج</button>
+  </header>
+  <div id="bar" hidden></div>
+  <main id="home"></main>
+  <iframe id="frame" title="القسم" hidden allow="camera; clipboard-write"></iframe>
+</div>
 <div id="toast" role="status"></div>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
