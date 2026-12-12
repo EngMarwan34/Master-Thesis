@@ -1,23 +1,36 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تعبئة النماذج</title>
+<title>النماذج</title>
 <link rel="stylesheet" href="style.css">
 </head><body>
-<header><h1>تعبئة النماذج</h1><p>عبّي الحقول، شاهد النموذج مباشرة، ثم نزّله PDF أو Excel.</p></header>
+<header><h1>النماذج</h1><p>عبّي الحقول وشاهد النموذج مباشرة. كل تنزيل يحفظ النموذج في الأرشيف برقم تسلسلي.</p><span style="flex:1"></span><button class="sec" id="archbtn" style="padding:8px 18px;border:1px solid var(--line);background:var(--card);border-radius:12px;font-weight:700">الأرشيف والإصدارات السابقة</button></header>
 <nav id="tabs"></nav>
 <div class="wrap">
  <section class="panel" id="panel"></section>
  <section class="prev">
+  <div id="docstate"></div>
   <div class="bar">
-   <button class="go" id="dlpdf">تنزيل PDF</button>
-   <button class="go" id="dlxls">تنزيل Excel</button>
-   <button class="sec" id="clr">مسح</button>
+   <button class="go" id="dlpdf">حفظ وتنزيل PDF</button>
+   <button id="dlxls">حفظ وتنزيل Excel</button>
+   <button class="sec" id="clr">نموذج جديد</button>
    <span id="msg"></span>
   </div>
   <div class="scaler" id="scaler"><div id="page" class="page"></div></div>
  </section>
 </div>
+<dialog id="arch">
+ <div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0;font-size:20px">أرشيف النماذج</h2><span id="acount" class="hint"></span><span style="flex:1"></span><button id="aclose" style="border:1px solid var(--line);background:var(--card);border-radius:12px;padding:6px 14px">إغلاق</button></div>
+ <div class="afilters">
+  <select id="af_type"><option value="">كل الأنواع</option><option value="meals">بدل وجبة</option><option value="purchase">طلب شراء</option></select>
+  <input id="af_q" placeholder="بحث بالرقم أو الاسم">
+  <input id="af_from" type="date" title="من تاريخ"><input id="af_to" type="date" title="إلى تاريخ">
+ </div>
+ <div id="alist"></div>
+ <div class="dacts"><button id="aexp" class="go" style="padding:8px 18px;border-radius:12px">استخراج النتائج إلى Excel</button><span class="hint">الاستخراج يشمل تفاصيل الأفراد لنماذج بدل الوجبة.</span></div>
+</dialog>
+<script src="../config.js"></script>
+<script src="../lib/supabase.js"></script>
 <script src="lib/exceljs.min.js"></script>
 <script src="lib/html2pdf.bundle.min.js"></script>
 <script src="templates.js"></script>

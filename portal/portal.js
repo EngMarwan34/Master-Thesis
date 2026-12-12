@@ -5,17 +5,20 @@ const ICONS={
  ppm:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
  dispatch:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h3M8 17.5h6"/>',
  forms:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
+ admin:'<circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6M18.5 4.5l1 1.5 1.7.3"/>',
  cars:'<path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7.5 13h.01M16.5 13h.01"/>'}
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[k]+'</svg>'
 /* سجل الأقسام: لإضافة قسم جديد أضف سطراً هنا (src = صفحة القسم داخل البوابة). soon:true = بطاقة «قريباً». */
 const MODULES=[
- {id:'ppm',title:'الصيانة الوقائية',desc:'الزيارات والتقارير والعملاء وجدولة الصيانة',src:'ppm/index.html',roles:['supervisor','technician','client']},
- {id:'dispatch',title:'جدول الفنيين',desc:'توزيع تذاكر الصيانة على الفنيين أسبوعياً',src:'dispatch/index.html',roles:['supervisor','technician']},
- {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بتنزيل PDF وExcel',src:'forms/index.html',roles:['supervisor','technician']},
- {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',roles:['supervisor'],soon:true}]
+ {id:'ppm',title:'الصيانة الوقائية',desc:'الزيارات والتقارير والعملاء وجدولة الصيانة',src:'ppm/index.html'},
+ {id:'dispatch',title:'جدول الفنيين',desc:'توزيع تذاكر الصيانة على الفنيين أسبوعياً',src:'dispatch/index.html'},
+ {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بأرقام تسلسلية وأرشيف',src:'forms/index.html'},
+ {id:'admin',title:'الإدارة',desc:'المستخدمون والصلاحيات والأقسام وإعدادات الموقع',src:'admin/index.html',sup:true},
+ {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',sup:true,soon:true}]
+let allowed=[],brand={}
 let me=null
 const toast=m=>{const t=$('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4200)}
-const mine=()=>MODULES.filter(m=>m.roles.includes(me.role))
+const mine=()=>MODULES.filter(m=>m.sup?me.role==='supervisor':allowed.includes(m.id))
 const ROLE={supervisor:'مشرف',technician:'فني',client:'عميل'}
 const riyadhToday=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})
 
@@ -26,12 +29,23 @@ async function boot(){
     if(!session)return showLogin()
     const {data:p}=await sb.from('profiles').select('*').eq('id',session.user.id).single()
     if(!p||!p.active){await sb.auth.signOut();return showLogin('الحساب غير مفعّل أو لا يملك صلاحيات. راجع المشرف.')}
-    me=p;$('login').hidden=true;$('shell').hidden=false
+    me=p
+    const [mods,al,st]=await Promise.all([sb.from('portal_modules').select('*'),sb.rpc('my_modules'),sb.from('portal_settings').select('*').eq('key','brand').maybeSingle()])
+    allowed=al.data||[]
+    ;(mods.data||[]).forEach(r=>{const m=MODULES.find(x=>x.id===r.id);if(m){m.title=r.title;m.desc=r.description||m.desc;m.sort=r.sort}})
+    MODULES.sort((a,b)=>(a.sort??99)-(b.sort??99))
+    brand=(st.data&&st.data.value)||{};applyBrand()
+    $('login').hidden=true;$('shell').hidden=false
     $('who').textContent=p.full_name;$('avatar').textContent=[...p.full_name.trim().split(/\s+/).slice(0,2).map(x=>x[0])].join('')
     $('nav').innerHTML='<a href="#/" data-id="">الرئيسية</a>'+mine().filter(m=>!m.soon).map(m=>'<a href="#/'+m.id+'" data-id="'+m.id+'">'+m.title+'</a>').join('')
     addEventListener('hashchange',route);route()
   }catch(e){showLogin('تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.')}
   finally{$('boot').classList.add('gone')}
+}
+function applyBrand(){
+  if(brand.color&&/^#[0-9a-f]{6}$/i.test(brand.color)){const st=document.getElementById('brandStyle')||document.head.appendChild(Object.assign(document.createElement('style'),{id:'brandStyle'}))
+    st.textContent=':root{--brand:'+brand.color+';--brand-deep:color-mix(in srgb,'+brand.color+' 80%,#000);--brand-soft:color-mix(in srgb,'+brand.color+' 12%,#fff)}[data-theme=dark]{--brand-soft:color-mix(in srgb,'+brand.color+' 20%,#0e1524)}'}
+  const b=document.querySelector('.brand');if(b&&brand.company)b.lastChild.textContent=brand.company
 }
 function showLogin(msg){$('shell').hidden=true;$('login').hidden=false;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
 function recoveryScreen(){
@@ -51,9 +65,9 @@ function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/R
 async function home(){
   const date=new Date().toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'})
   $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+ROLE[me.role]+(me.branch?' · فرع '+esc(me.branch):'')+'</p></div>'
-   +'<div class="kpis" id="kpis"></div><h2 class="sec">الأقسام</h2><div class="grid">'+mine().map((m,i)=>
+   +(brand.banner?'<div class="banner">'+esc(brand.banner)+'</div>':'')+'<div class="kpis" id="kpis"></div><h2 class="sec">الأقسام</h2><div class="grid">'+mine().map((m,i)=>
    (m.soon?'<div class="mod soon"':'<a class="mod" href="#/'+m.id+'"')+' style="animation-delay:'+i*60+'ms"><div class="ic">'+svg(m.id)+'</div><h3>'+m.title+(m.soon?'<span class="tag">قريباً</span>':'')+'</h3><p>'+m.desc+'</p>'+(m.soon?'</div>':'</a>')).join('')+'</div>'
-  if(me.role==='client')return
+  if(me.role==='client'||!allowed.includes('dispatch'))return
   const cnt=(q)=>Promise.resolve(q).then(r=>r.error?'—':(r.count??0))
   const today=riyadhToday()
   const [a,b,c]=await Promise.all([

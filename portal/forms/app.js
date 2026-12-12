@@ -21,6 +21,9 @@ const NAMES = {
   "صيانة الخبر": ["اسد الله","صادق","بونا","عبدالحميد"]
 };
 const OTHER = "__other";
+const sb = (window.supabase && window.PORTAL_CONFIG) ? window.supabase.createClient(PORTAL_CONFIG.url, PORTAL_CONFIG.key) : null;
+const docs = {};   // النموذج المحفوظ حالياً لكل نوع: {id, no}
+try { Object.assign(docs, JSON.parse(localStorage.getItem("forms-docs") || "{}")); } catch {}
 
 /* يعيد ترتيب ورقة طلب الشراء حسب عدد العملاء: كتلة العميل = 5 صفوف (18-22) تتكرر، وما بعدها (28-47) ينزل/يطلع */
 function restructure(ws, n) {
@@ -180,12 +183,13 @@ function scale() {   // يصغّر المعاينة لتظهر كاملة في �
   $("#scaler").style.width = (794*s + 2) + "px"; $("#scaler").style.height = (1123*s + 2) + "px";
 }
 function draw() {
-  const pg = $("#page"); pg.innerHTML = `<div class="in">${FORMS[cur].render(state[cur])}</div>`;
+  const pg = $("#page"); pg.innerHTML = `<div class="in">${FORMS[cur].render(state[cur])}</div>` + (docs[cur] ? `<div class="docno">رقم: ${esc(docs[cur].no)}</div>` : "");
+  const st = $("#docstate"); if (st) st.innerHTML = docs[cur] ? `رقم النموذج <b>${esc(docs[cur].no)}</b> · عند الحفظ يُحدَّث نفس الرقم` : "نموذج جديد · يُخصَّص الرقم التسلسلي عند التنزيل";
   const inn = pg.firstChild, room = 1123 - 56, h = inn.offsetHeight;   // يصغّر المحتوى ليبقى في صفحة واحدة
   if (h > room) { const k = room / h; inn.style.cssText = `transform:scale(${k});transform-origin:top right;width:${100/k}%`; }
   scale();
 }
-function save() { try { localStorage.setItem("forms-v3", JSON.stringify(state)); } catch {} }
+function save() { try { localStorage.setItem("forms-v3", JSON.stringify(state)); localStorage.setItem("forms-docs", JSON.stringify(docs)); } catch {} }
 
 $("#panel").addEventListener("click", e => {
   const a = e.target.dataset.act; if (!a) return;
@@ -215,7 +219,7 @@ $("#panel").addEventListener("input", e => {
 const tabs = $("#tabs");
 for (const k in FORMS) { const b = document.createElement("button"); b.textContent = FORMS[k].title; b.dataset.k = k; b.onclick = () => go(k); tabs.append(b); }
 function go(k) { cur = k; tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); buildPanel(); draw(); $("#msg").textContent = ""; }
-$("#clr").onclick = () => { if (confirm("مسح كل الحقول؟")) { state[cur] = blank(cur); save(); buildPanel(); draw(); } };
+$("#clr").onclick = () => { if (confirm("بدء نموذج جديد؟ (لن يُحذف المحفوظ في الأرشيف)")) { state[cur] = blank(cur); docs[cur] = null; save(); buildPanel(); draw(); } };
 window.addEventListener("resize", scale);
 
 const stamp = () => { const n = new Date(), p = x => String(x).padStart(2,"0"); return `${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}_${p(n.getHours())}${p(n.getMinutes())}`; };
@@ -226,20 +230,33 @@ async function save_blob(blob, name) {
 }
 function saveLocal(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
+
+const titleOf = (k, d) => k === "meals" ? [d.client, d.project].filter(Boolean).join(" - ") : (d.supplier || (d.custs[0] && d.custs[0].project) || "");
+async function issue() {
+  if (!sb) throw new Error("لا يوجد اتصال بالنظام");
+  const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("سجّل الدخول من البوابة أولاً");
+  const d = JSON.parse(JSON.stringify(state[cur])), dt = d.date || null, title = titleOf(cur, d) || null;
+  const call = docs[cur] ? sb.rpc("form_update", {p_id: docs[cur].id, p_data: d, p_title: title, p_date: dt}) : sb.rpc("form_issue", {p_type: cur, p_data: d, p_title: title, p_date: dt});
+  const {data, error} = await call; if (error) throw new Error(error.message);
+  docs[cur] = {id: data.id, no: data.doc_no}; save(); draw();
+  return docs[cur];
+}
 $("#dlpdf").onclick = async () => {
-  const page = $("#page"), old = page.style.transform; $("#msg").textContent = "جاري إنشاء PDF…";
-  page.style.transform = "none"; page.style.marginInline = "0";
+  const page = $("#page"); $("#msg").textContent = "جاري الحفظ وإنشاء PDF…";
   try {
-    const pdf = await html2pdf().set({margin:0, filename:`${FORMS[cur].file}_${stamp()}.pdf`, image:{type:"jpeg",quality:0.98},
+    const dc = await issue(); const fname = `${FORMS[cur].file}_${dc.no}.pdf`;
+    page.style.transform = "none"; page.style.marginInline = "0";
+    const pdf = await html2pdf().set({margin:0, filename:fname, image:{type:"jpeg",quality:0.98},
       html2canvas:{scale:2, useCORS:true, backgroundColor:"#fff", scrollX:0, scrollY:0}, jsPDF:{unit:"px", format:[794,1123], hotfixes:["px_scaling"]}}).from(page).outputPdf("blob");
-    await save_blob(pdf, `${FORMS[cur].file}_${stamp()}.pdf`);
-    $("#msg").textContent = "تم التنزيل ✓";
+    await save_blob(pdf, fname);
+    $("#msg").textContent = `تم الحفظ برقم ${dc.no} ✓`;
   } catch (e) { $("#msg").textContent = e && e.code === "declined" ? "" : "تعذر إنشاء PDF: " + (e.message || e); }
   scale();
 };
 $("#dlxls").onclick = async () => {
-  $("#msg").textContent = "جاري إنشاء Excel…";
+  $("#msg").textContent = "جاري الحفظ وإنشاء Excel…";
   try {
+    const dc = await issue();
     const bin = atob(window.TEMPLATES[cur]), u = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(u.buffer);
@@ -252,8 +269,57 @@ $("#dlxls").onclick = async () => {
       ws.addImage(id, {tl:a(tl), br:a(br), editAs:"oneCell"});
     }
     const buf = await wb.xlsx.writeBuffer();
-    await save_blob(new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), `${FORMS[cur].file}_${stamp()}.xlsx`);
-    $("#msg").textContent = "تم التنزيل ✓";
+    await save_blob(new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), `${FORMS[cur].file}_${dc.no}.xlsx`);
+    $("#msg").textContent = `تم الحفظ برقم ${dc.no} ✓`;
   } catch (e) { $("#msg").textContent = e && e.code === "declined" ? "" : "تعذر إنشاء Excel: " + (e.message || e); }
 };
+
+/* ---------------- الأرشيف ---------------- */
+const totalOf = (k, d) => { let t = 0;
+  if (k === "meals") (d.rows || []).forEach(r => { const c = FORMS.meals.calc(r, d); if (c.tot) t += c.tot; });
+  else (d.rows || []).forEach(r => { const q = num(r.qty), p = num(r.price); if (q != null && p != null) t += q*p; });
+  return t; };
+let archive = [];
+async function openArchive() {
+  $("#arch").showModal(); $("#alist").innerHTML = "<p class='hint'>جارٍ التحميل…</p>";
+  const {data, error} = await sb.from("form_docs").select("*").order("created_at", {ascending:false}).limit(1000);
+  if (error) { $("#alist").innerHTML = `<p class="hint">تعذر التحميل: ${esc(error.message)}</p>`; return; }
+  archive = data; drawArchive();
+}
+function filtered() {
+  const t = $("#af_type").value, q = $("#af_q").value.trim().toLowerCase(), a = $("#af_from").value, b = $("#af_to").value;
+  return archive.filter(r => (!t || r.form_type === t) && (!a || (r.doc_date || "") >= a) && (!b || (r.doc_date || "") <= b) &&
+    (!q || (r.doc_no + " " + (r.title || "") + " " + (r.created_by_name || "")).toLowerCase().includes(q)));
+}
+function drawArchive() {
+  const rows = filtered();
+  $("#acount").textContent = rows.length + " نموذج";
+  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${nz(totalOf(r.form_type, r.data))} ر.س</small></div><button class="sec" data-open="${r.id}">فتح / تعديل / إعادة طباعة</button></div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
+}
+$("#archbtn").onclick = openArchive;
+$("#aclose").onclick = () => $("#arch").close();
+["af_type","af_q","af_from","af_to"].forEach(id => $("#" + id).addEventListener("input", drawArchive));
+$("#alist").addEventListener("click", e => {
+  const id = e.target.dataset.open; if (!id) return; const r = archive.find(x => x.id === id); if (!r) return;
+  state[r.form_type] = r.data; docs[r.form_type] = {id: r.id, no: r.doc_no}; save(); $("#arch").close(); go(r.form_type);
+});
+$("#aexp").onclick = async () => {
+  const rows = filtered(); if (!rows.length) return;
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("النماذج", {views:[{rightToLeft:true}]});
+  ws.addRow(["الرقم","النوع","التاريخ","القسم","البيان","المبلغ الإجمالي","أصدره","تاريخ الإصدار"]).font = {bold:true};
+  rows.forEach(r => ws.addRow([r.doc_no, FORMS[r.form_type].title, r.doc_date, r.data.dept || "", r.title || "", totalOf(r.form_type, r.data), r.created_by_name || "", r.created_at.slice(0,10)]));
+  const det = wb.addWorksheet("تفاصيل بدل الوجبة", {views:[{rightToLeft:true}]});
+  det.addRow(["الرقم","القسم","العميل","المشروع","الاسم","من","إلى","الأيام","قيمة الوجبة","الإجمالي"]).font = {bold:true};
+  rows.filter(r => r.form_type === "meals").forEach(r => (r.data.rows || []).forEach(x => { const c = FORMS.meals.calc(x, r.data); if (!(x.name || c.a || c.b)) return;
+    det.addRow([r.doc_no, r.data.dept, r.data.client, r.data.project, x.name, fmt(c.a), fmt(c.b), c.days, c.price, c.tot]); }));
+  ws.columns.forEach(c => c.width = 20); det.columns.forEach(c => c.width = 18);
+  const buf = await wb.xlsx.writeBuffer();
+  saveLocal(new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), `ارشيف_النماذج_${stamp()}.xlsx`);
+};
+// أسماء الفنيين من إعدادات المشرف (إن وُجدت)
+(async () => { try { const {data} = await sb.from("portal_settings").select("value").eq("key","forms_names").maybeSingle();
+  if (data && data.value) { Object.assign(NAMES, data.value); buildPanel(); } } catch {} })();
+// الثيم
+try { document.documentElement.dataset.theme = localStorage.getItem("portal-theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); } catch {}
+addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.portalTheme) document.documentElement.dataset.theme = e.data.portalTheme; });
 go("meals");

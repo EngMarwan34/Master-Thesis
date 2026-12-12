@@ -57,3 +57,4 @@ a.mod:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--bran
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:#152d46;color:#fff;padding:11px 20px;border-radius:14px;font-size:14px;z-index:60;transition:.25s}#toast.show{opacity:1;transform:translateX(-50%)}
 @media(max-width:860px){#menu{display:block}nav{display:none;position:absolute;top:64px;inset-inline:0;background:var(--card);flex-direction:column;padding:10px 14px;margin:0;border-bottom:1px solid var(--line);box-shadow:var(--shadow)}nav.open{display:flex}nav a{padding:12px 14px}.user span{display:none}.hero{padding:22px}.hero h1{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.banner{background:var(--brand-soft);color:var(--brand);border-radius:16px;padding:12px 18px;margin:0 0 18px;font-weight:700}
