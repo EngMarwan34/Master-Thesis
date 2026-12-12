@@ -5,20 +5,28 @@ addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.por
 const toast=m=>{const t=$('#toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',3800)}
 const ROLES={supervisor:'مشرف',technician:'فني',client:'عميل'}
 const DEPTS=['صيانة الرياض','صيانة جدة','صيانة المدينة','صيانة الخبر']
-let users=[],mods=[],grants={},clients=[]
+let users=[],mods=[],grants={},clients=[],emails={},filter=''
+async function api(body){const {data:{session}}=await sb.auth.getSession()
+  const r=await fetch(PORTAL_CONFIG.url+'/functions/v1/admin-users',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token,apikey:PORTAL_CONFIG.key},body:JSON.stringify(body)})
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'فشل الطلب');return j}
 async function load(){
   const [u,m,g,c]=await Promise.all([sb.from('profiles').select('*').order('role').order('full_name'),sb.from('portal_modules').select('*').order('sort'),sb.from('user_modules').select('*'),sb.from('clients').select('id,name_ar')])
   if(u.error){document.body.innerHTML='<main><p>هذه الصفحة للمشرف فقط.</p></main>';return false}
-  users=u.data;mods=m.data;clients=c.data||[];grants={};(g.data||[]).forEach(r=>(grants[r.user_id]??=[]).push(r.module_id));return true}
+  users=u.data;mods=m.data;clients=c.data||[];grants={};(g.data||[]).forEach(r=>(grants[r.user_id]??=[]).push(r.module_id))
+  try{emails=(await api({action:'list_emails'})).emails||{}}catch(e){emails={}}
+  return true}
 function renderUsers(){
-  $('#users').innerHTML=users.map(u=>'<div class="card urow"><div class="face">'+esc(u.full_name.trim().slice(0,1))+'</div><div class="grow"><b>'+esc(u.full_name)+'</b><small>'+ROLES[u.role]+(u.specialty?' · '+esc(u.specialty):'')+(u.phone?' · '+esc(u.phone):'')+'</small><div>'+(u.active?'':'<span class="chip off">موقوف</span>')
-   +(u.role==='supervisor'?'<span class="chip">كل الأقسام</span>':(grants[u.id]||[]).map(id=>'<span class="chip">'+esc((mods.find(m=>m.id===id)||{}).title||id)+'</span>').join('')||'<span class="chip off">بلا صلاحيات</span>')+'</div></div><button data-edit="'+u.id+'">تعديل</button><button data-pw="'+u.id+'">كلمة المرور</button></div>').join('')}
+  const cnt=r=>users.filter(u=>u.role===r).length
+  const chips=[['','الكل ('+users.length+')'],['technician','الفنيون ('+cnt('technician')+')'],['supervisor','المشرفون ('+cnt('supervisor')+')'],['client','العملاء ('+cnt('client')+')']]
+  $('#users').innerHTML='<div class="tabs">'+chips.map(([k,l])=>'<button data-flt="'+k+'" class="'+(filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
+  +users.filter(u=>!filter||u.role===filter).map(u=>'<div class="card urow"><div class="face">'+esc(u.full_name.trim().slice(0,1))+'</div><div class="grow"><b>'+esc(u.full_name)+'</b><small dir="auto">'+esc(emails[u.id]||'')+'</small><small>'+ROLES[u.role]+(u.specialty?' · '+esc(u.specialty):'')+(u.phone?' · '+esc(u.phone):'')+'</small><div>'+(u.active?'':'<span class="chip off">موقوف</span>')
+   +(u.role==='supervisor'?'<span class="chip">كل الأقسام</span>':(grants[u.id]||[]).map(id=>'<span class="chip">'+esc((mods.find(m=>m.id===id)||{}).title||id)+'</span>').join('')||'<span class="chip off">بلا صلاحيات</span>')+'</div></div><button data-edit="'+u.id+'">تعديل</button><button data-pw="'+u.id+'">كلمة المرور</button><button data-del="'+u.id+'" class="danger">حذف</button></div>').join('')}
 function modChecks(sel,sup){return '<div class="mods">'+mods.map(m=>'<label><input type="checkbox" name="mod" value="'+m.id+'" '+((sel||[]).includes(m.id)||sup?'checked':'')+(sup?' disabled':'')+'>'+esc(m.title)+'</label>').join('')+'</div>'+(sup?'<p class="hint">المشرف يملك كل الأقسام دائماً (بما فيها الإدارة).</p>':'')}
 function userForm(u){
   const n=!u,sup=u&&u.role==='supervisor'
   $('#dform').innerHTML='<h2>'+(n?'حساب جديد':'تعديل: '+esc(u.full_name))+'</h2><div class="f">'
    +(n?'<label>البريد الإلكتروني<input name="email" type="email" required dir="ltr"></label><label>كلمة المرور (8 أحرف+)<input name="password" type="text" minlength="8" required dir="ltr"></label>':'')
-   +'<label>الاسم<input name="full_name" required value="'+esc(u?.full_name)+'"></label><div class="two"><label>الدور<select name="role">'+Object.entries(ROLES).map(([k,v])=>'<option value="'+k+'" '+((u?.role||'technician')===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
+   +(n?'':'<label>البريد الإلكتروني (للدخول)<input name="email" type="email" required dir="ltr" value="'+esc(emails[u.id])+'"></label>')+'<label>الاسم<input name="full_name" required value="'+esc(u?.full_name)+'"></label><div class="two"><label>الدور<select name="role">'+Object.entries(ROLES).map(([k,v])=>'<option value="'+k+'" '+((u?.role||'technician')===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
    +'<label>الجوال<input name="phone" dir="ltr" value="'+esc(u?.phone)+'"></label></div><div class="two"><label>التخصص (للفنيين)<select name="specialty"><option value="">—</option>'+['تبريد','معدات طبخ','معدات غسيل','كهرباء'].map(x=>'<option '+(u?.specialty===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
    +'<label>العميل المرتبط (لحسابات العملاء)<select name="client_id"><option value="">—</option>'+clients.map(c=>'<option value="'+c.id+'" '+(u?.client_id===c.id?'selected':'')+'>'+esc(c.name_ar)+'</option>').join('')+'</select></label></div>'
    +(n?'':'<label><span><input type="checkbox" name="active" '+(u.active?'checked':'')+' style="width:auto;min-height:0"> الحساب مفعّل</span></label>')
@@ -26,21 +34,28 @@ function userForm(u){
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const f=new FormData($('#dform')),mv=f.getAll('mod'),btn=$('#sv');btn.disabled=true
     try{
-      if(n){const {data:{session}}=await sb.auth.getSession()
-        const r=await fetch(PORTAL_CONFIG.url+'/functions/v1/admin-users',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token,apikey:PORTAL_CONFIG.key},body:JSON.stringify({action:'create',email:f.get('email'),password:f.get('password'),full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone'),specialty:f.get('specialty')||null,client_id:f.get('client_id')||null,modules:mv})})
-        const j=await r.json();if(!r.ok)throw new Error(j.error||'فشل')}
-      else{const p={full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone')||null,specialty:f.get('specialty')||null,client_id:f.get('client_id')||null,active:f.get('active')==='on'}
+      if(n){await api({action:'create',email:f.get('email'),password:f.get('password'),full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone'),specialty:f.get('specialty')||null,client_id:f.get('client_id')||null,modules:mv})}
+      else{const em=String(f.get('email')||'').trim().toLowerCase();if(em&&em!==(emails[u.id]||'').toLowerCase())await api({action:'update_email',user_id:u.id,email:em})
+        const p={full_name:f.get('full_name').trim(),role:f.get('role'),phone:f.get('phone')||null,specialty:f.get('specialty')||null,client_id:f.get('client_id')||null,active:f.get('active')==='on'}
         const {error}=await sb.from('profiles').update(p).eq('id',u.id);if(error)throw error
         if(!sup){await sb.from('user_modules').delete().eq('user_id',u.id)
           if(mv.length){const {error:e2}=await sb.from('user_modules').insert(mv.map(m=>({user_id:u.id,module_id:m})));if(e2)throw e2}}}
       $('#dlg').close();toast('تم الحفظ');await refresh()
     }catch(err){toast('تعذر الحفظ: '+(err.message||err))}finally{btn.disabled=false}}}
 async function setPw(u){const pw=prompt('كلمة مرور جديدة لـ '+u.full_name+' (8 أحرف على الأقل)');if(!pw)return
-  const {data:{session}}=await sb.auth.getSession()
-  const r=await fetch(PORTAL_CONFIG.url+'/functions/v1/admin-users',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token,apikey:PORTAL_CONFIG.key},body:JSON.stringify({action:'set_password',user_id:u.id,password:pw})})
-  const j=await r.json();toast(r.ok?'تم تغيير كلمة المرور':'تعذر: '+(j.error||''))}
+  try{await api({action:'set_password',user_id:u.id,password:pw});toast('تم تغيير كلمة المرور')}catch(e){toast('تعذر: '+e.message)}}
+async function delUser(u){if(!confirm('حذف حساب «'+u.full_name+'» نهائياً؟ إن كان له زيارات سابقة فلن يُحذف (أوقفه بدلاً من ذلك).'))return
+  try{await api({action:'delete_user',user_id:u.id});users=users.filter(x=>x.id!==u.id);renderUsers();toast('تم الحذف')}catch(e){toast(e.message)}}
+function modCard(m){const custom=m.kind!=='builtin'
+  return '<div class="card" data-m="'+m.id+'"><div class="grid2"><label>العنوان<input data-k="title" value="'+esc(m.title)+'"></label><label>الترتيب<input data-k="sort" type="number" value="'+m.sort+'"></label></div><label style="display:block;margin-top:10px">الوصف<input data-k="description" value="'+esc(m.description)+'"></label>'
+   +(m.kind==='link'?'<label style="display:block;margin-top:10px">الرابط (يُفتح في نافذة جديدة)<input data-k="url" dir="ltr" value="'+esc(m.url)+'"></label>':'')
+   +(m.kind==='page'?'<label style="display:block;margin-top:10px">محتوى الصفحة (نص؛ سطر فارغ = فقرة جديدة، والروابط تُحوَّل تلقائياً)<textarea data-k="content" style="min-height:160px">'+esc(m.content)+'</textarea></label>':'')
+   +'<div class="urow" style="margin-top:10px"><label><input type="checkbox" data-k="enabled" '+(m.enabled?'checked':'')+' style="width:auto;min-height:0"> مفعّل</label>'+(custom?'<span class="chip">'+(m.kind==='link'?'رابط خارجي':'صفحة نصية')+'</span>':'<span class="chip">قسم أساسي</span>')+'<span class="spacer"></span>'+(custom?'<button data-delm="'+m.id+'" class="danger">حذف</button>':'')+'<button class="primary" data-savem="'+m.id+'">حفظ</button></div></div>'}
 function renderModules(){
-  $('#modules').innerHTML='<p class="hint">غيّر اسم القسم ووصفه وترتيبه، أو أخفِه عن الجميع مؤقتاً.</p>'+mods.map(m=>'<div class="card" data-m="'+m.id+'"><div class="grid2"><label>العنوان<input data-k="title" value="'+esc(m.title)+'"></label><label>الترتيب<input data-k="sort" type="number" value="'+m.sort+'"></label></div><label style="display:block;margin-top:10px">الوصف<input data-k="description" value="'+esc(m.description)+'"></label><div class="urow" style="margin-top:10px"><label><input type="checkbox" data-k="enabled" '+(m.enabled?'checked':'')+' style="width:auto;min-height:0"> مفعّل</label><span class="spacer"></span><button class="primary" data-savem="'+m.id+'">حفظ</button></div></div>').join('')}
+  $('#modules').innerHTML='<div class="urow" style="margin-bottom:12px"><p class="hint" style="margin:0;flex:1">غيّر اسم القسم ووصفه وترتيبه، أو أخفِه. أضف أقساماً جديدة (رابط أو صفحة نصية) وامنح الصلاحية عليها من تبويب المستخدمين.</p><button data-addm="link">+ قسم رابط</button><button data-addm="page">+ صفحة نصية</button></div>'+mods.map(modCard).join('')}
+async function addModule(kind){const title=prompt(kind==='link'?'اسم القسم (يفتح رابطاً خارجياً)':'اسم الصفحة');if(!title)return
+  const id='c'+Date.now().toString(36);const {error}=await sb.from('portal_modules').insert({id,title:title.trim(),description:'',sort:(mods.reduce((a,m)=>Math.max(a,m.sort),0)+1),kind,enabled:true,url:kind==='link'?'https://':null,content:kind==='page'?'':null})
+  toast(error?'تعذر الإضافة: '+error.message:'أُضيف — أكمل بياناته ثم احفظ');await refresh()}
 let brand={}
 async function renderBrand(){
   const {data}=await sb.from('portal_settings').select('*').eq('key','brand').maybeSingle();brand=data?.value||{}
@@ -57,7 +72,11 @@ async function refresh(){if(await load()){renderUsers();renderModules()}}
 document.addEventListener('click',async e=>{const t=e.target
   if(t.dataset.edit)userForm(users.find(u=>u.id===t.dataset.edit))
   if(t.dataset.pw)setPw(users.find(u=>u.id===t.dataset.pw))
-  if(t.dataset.savem){const c=t.closest('.card'),g=k=>c.querySelector('[data-k='+k+']'),p={title:g('title').value.trim(),description:g('description').value.trim(),sort:+g('sort').value||0,enabled:g('enabled').checked}
+  if(t.dataset.del)delUser(users.find(u=>u.id===t.dataset.del))
+  if(t.dataset.flt!==undefined&&t.closest('#users')){filter=t.dataset.flt;renderUsers()}
+  if(t.dataset.addm)addModule(t.dataset.addm)
+  if(t.dataset.delm&&confirm('حذف هذا القسم نهائياً؟ ستُزال صلاحيات الوصول إليه من الجميع.')){const {error}=await sb.from('portal_modules').delete().eq('id',t.dataset.delm);toast(error?'تعذر الحذف':'تم الحذف');await refresh()}
+  if(t.dataset.savem){const c=t.closest('.card'),g=k=>c.querySelector('[data-k='+k+']'),p={title:g('title').value.trim(),description:g('description').value.trim(),sort:+g('sort').value||0,enabled:g('enabled').checked};if(g('url'))p.url=g('url').value.trim();if(g('content'))p.content=g('content').value
     const {error}=await sb.from('portal_modules').update(p).eq('id',t.dataset.savem);toast(error?'تعذر الحفظ':'تم الحفظ — حدّث الصفحة لرؤية التغيير')}
   if(t.closest('#tabs')&&t.dataset.t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));['users','modules','brand','lists'].forEach(id=>$('#'+id).hidden=id!==t.dataset.t)
     if(t.dataset.t==='brand')renderBrand();if(t.dataset.t==='lists')renderLists()}})

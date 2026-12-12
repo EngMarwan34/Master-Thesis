@@ -1,6 +1,6 @@
 // منشور على مشروع Supabase الجديد باسم admin-users (verify_jwt = true). للمشرف فقط:
 //  - action:'create'  → إنشاء حساب (بريد + كلمة مرور) مع الدور والأقسام
-//  - action:'set_password' → تغيير كلمة مرور مستخدم من نفس الفرع
+//  - set_password / list_emails / update_email / delete_user
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const H={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
 const R=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{...H,'Content-Type':'application/json'}});
@@ -16,6 +16,28 @@ Deno.serve(async req=>{
     if(me?.role!=='supervisor'||!me.active)return R({error:'متاح للمشرف فقط'},403);
     const b=await req.json();
     const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
+    const sameBranch=async(id:string)=>{const {data:t}=await admin.from('profiles').select('branch').eq('id',id).single();return !!t&&t.branch===me.branch;};
+    if(b.action==='list_emails'){
+      const out:Record<string,string>={};
+      for(let page=1;page<=10;page++){const {data,error}=await admin.auth.admin.listUsers({page,perPage:200});if(error)return R({error:error.message},400);
+        data.users.forEach(u=>{out[u.id]=u.email||''});if(data.users.length<200)break;}
+      return R({ok:true,emails:out});
+    }
+    if(b.action==='update_email'){
+      const email=String(b.email||'').trim().toLowerCase();
+      if(!/^\S+@\S+\.\S+$/.test(email))return R({error:'بريد غير صالح'},400);
+      if(!await sameBranch(b.user_id))return R({error:'مستخدم غير تابع للفرع'},403);
+      const {error}=await admin.auth.admin.updateUserById(b.user_id,{email,email_confirm:true});
+      return error?R({error:error.message},400):R({ok:true});
+    }
+    if(b.action==='delete_user'){
+      if(b.user_id===user.id)return R({error:'لا يمكنك حذف حسابك'},400);
+      if(!await sameBranch(b.user_id))return R({error:'مستخدم غير تابع للفرع'},403);
+      const {error:pe}=await admin.from('profiles').delete().eq('id',b.user_id);
+      if(pe)return R({error:'لا يمكن حذفه لارتباطه بزيارات أو تقارير سابقة. أوقف الحساب بدلاً من حذفه.'},409);
+      await admin.auth.admin.deleteUser(b.user_id);
+      return R({ok:true});
+    }
     if(b.action==='set_password'){
       if(typeof b.password!=='string'||b.password.length<8)return R({error:'كلمة المرور 8 أحرف على الأقل'},400);
       const {data:t}=await admin.from('profiles').select('branch').eq('id',b.user_id).single();
