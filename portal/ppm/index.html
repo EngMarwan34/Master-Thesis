@@ -372,7 +372,7 @@ async function homePage(){
       <a class="b" href="#/faults"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${faultCount??"—"}</div><div class="muted">جهاز يحتاج تدخّلًا</div></a>
       <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n">${due.length}</div><div class="muted">زيارة متأخرة لم تبدأ</div></a>
     </div><div style="height:14px"></div>`;
-    body += dashCharts(scheduled,recentVisits);
+    body += dashCharts(scheduled,recentVisits)+techKpiPreview();
 
     body += `<section id="dashboardPriority" class="card priority-card" hidden><div class="spread"><h3>${tr('الأولوية الآن','Priority now')}</h3><a class="btn quiet sm" href="#/schedule">${tr('عرض المواعيد','View schedule')}</a></div>${due.length?`<p>${tr('زيارات متأخرة تحتاج إعادة جدولة أو بدء التنفيذ','Overdue visits need rescheduling or action')}</p><div class="list">${due.slice(0,5).map(r=>`<a class="item" href="#/schedule/${r.contracts.client_id}"><strong data-user-content>${esc(r.contracts.clients.name_ar)}</strong><span class="status-tag danger">${fmt(r.due_date)}</span></a>`).join('')}</div>`:`<p class="muted">${tr('لا توجد زيارات متأخرة. راجع التقارير والأعطال التالية.','No overdue visits. Review the reports and faults below.')}</p>`}</section>`;
     body += `<div class="card"><h3>زيارات بانتظار الاعتماد</h3>
@@ -402,6 +402,19 @@ async function homePage(){
 }
 
 
+
+function techKpiPreview(){
+  const T=[["فني نموذجي ١",5.2,3,4.8,41],["فني نموذجي ٢",6.8,6,4.5,37],["فني نموذجي ٣",8.5,9,4.1,29],["فني نموذجي ٤",11.4,14,3.6,22]];
+  const col=(v,g,b)=>v<=g?"#16a34a":v<=b?"#f59e0b":"#dc2626";
+  const stars=r=>"★".repeat(Math.round(r))+"☆".repeat(5-Math.round(r));
+  return `<div class="card kpi-soon"><div class="spread"><h3>مؤشرات أداء الفنيين (KPI)</h3><span class="soon-badge">قريبًا</span></div>
+  <p class="muted" style="margin:4px 0 12px">معاينة بأرقام وهمية توضّح الشكل المتوقع. لا تعكس بيانات حقيقية ولم تُفعَّل بعد.</p>
+  <div style="overflow:auto"><table class="fault-table"><thead><tr><th>الفني</th><th>الزيارات</th><th>متوسط زمن الإنهاء</th><th>تكرار الأعطال</th><th>تقييم العميل</th></tr></thead><tbody>
+  ${T.map(([n,h,r,c,v])=>`<tr><td data-label="الفني"><b>${n}</b></td><td data-label="الزيارات">${v}</td>
+  <td data-label="متوسط زمن الإنهاء"><div class="mini"><i style="width:${Math.min(100,h/12*100)}%;background:${col(h,6,9)}"></i></div>${h} ساعة</td>
+  <td data-label="تكرار الأعطال"><div class="mini"><i style="width:${Math.min(100,r*5)}%;background:${col(r,5,10)}"></i></div>${r}%</td>
+  <td data-label="تقييم العميل"><span style="color:#f59e0b;letter-spacing:1px">${stars(c)}</span> ${c}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
 function monthStartISO(back){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-back);return d.toISOString().slice(0,10);}
 function dashCharts(sched,vis){
   const today=todayISO(),in30=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
