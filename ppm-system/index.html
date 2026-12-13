@@ -282,7 +282,7 @@ function shell(title, html, bar=""){
   app.innerHTML=`<a class="skip-link" href="#mainContent" onclick="event.preventDefault();document.getElementById('mainContent').focus()">${tr('انتقل إلى المحتوى','Skip to content')}</a><div class="workspace-shell">
     <aside class="sidebar noprint" id="workspaceSidebar"><a class="brand-lockup" href="#/"><img src="${LOGO}" alt="شعار المحتسب"><span>${esc(preferences.display_name)}<small>إدارة الصيانة</small></span></a><div class="nav-caption">مساحة العمل</div><nav aria-label="القائمة الرئيسية">
     ${nav('#/',me.role==='client'?'تقاريري':'لوحة المتابعة','home',!page)}${me.role!=='client'?nav('#/schedule','جدولة الوقائية','calendar',page==='schedule'):''}${me.role==='supervisor'?nav('#/faults','الأعطال المفتوحة','tool',page==='faults'):''}${me.role==='supervisor'&&me.scope!=='limited'?nav('#/settings','الإعدادات','tool',page==='settings'):''}${nav('#/preferences',tr('تفضيلاتي','My preferences'),'person',page==='preferences')}</nav>
-    <div class="sidebar-note">${tr('صيانة منظمة، خدمة أفضل','Organized maintenance, better service')}${preferences.support_phone?`<br><a href="tel:${esc(preferences.support_phone)}">${esc(preferences.support_phone)}</a>`:''}</div><div class="account"><span class="avatar">${esc(me.full_name?.slice(0,1)||'م')}</span><span class="account-details" data-user-content><strong>${esc(me.full_name)}</strong><small>${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</small></span><button class="icon-button" onclick="logout()" aria-label="${tr('تسجيل الخروج','Sign out')}">${icon('logout')}</button></div></aside>
+    ${preferences.support_phone?`<div class=\"sidebar-note\"><a href="tel:${esc(preferences.support_phone)}">${esc(preferences.support_phone)}</a></div>`:''}<div class="account"><span class="avatar">${esc(me.full_name?.slice(0,1)||'م')}</span><span class="account-details" data-user-content><strong>${esc(me.full_name)}</strong><small>${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</small></span><button class="icon-button" onclick="logout()" aria-label="${tr('تسجيل الخروج','Sign out')}">${icon('logout')}</button></div></aside>
     <main class="main-content" id="mainContent" tabindex="-1"><header class="workspace-header noprint"><button id="sidebarToggle" class="icon-button sidebar-toggle" aria-controls="workspaceSidebar" aria-expanded="true" aria-label="${tr('طي القائمة أو توسيعها','Collapse or expand navigation')}" onclick="toggleSidebar()">${icon('menu')}</button><div><span class="eyebrow">${esc(preferences.display_name)} / ${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</span><h1>${esc(title)}</h1></div><span class="today">${icon('calendar')}${fmt(new Date())}</span></header><div class="wrap">${html}</div>${bar?`<div class="bar noprint"><div class="inner">${bar}</div></div>`:''}</main></div>`;
   workspaceEnhance();
 }
@@ -339,14 +339,14 @@ async function homePage(){
   const supQ = me.role==="supervisor" ? Promise.all([
     sb.from("visits").select("id,visit_date,client_id,check_out,visit_type,clients(name_ar)").eq("status","submitted").order("check_out"),
     sb.rpc("current_faults_count"),
-    sb.from("scheduled_visits").select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date")]) : null;
+    sb.from("scheduled_visits").select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date"),
+    sb.from("visits").select("visit_date").neq("status","draft").gte("visit_date",monthStartISO(5))]) : null;
   const {data:clients=[]} = await sb.from("clients").select("id,name_ar,type,city").order("name_ar");
   let body = "";
 
   if(me.role==="technician"){
     const {data:myOpen,error:openError}=await sb.rpc("my_open_visits");
     if(openError)throw openError;
-    body += `<section class="dashboard-hero"><div><span class="eyebrow">${tr('عملك اليوم، في مكان واحد','Your daily work, in one place')}</span><h2>${tr('مرحبًا بفريق الصيانة','Welcome, maintenance team')}</h2><p>${tr('ابدأ بالمهام المفتوحة ثم راجع المواعيد المقبلة.','Start with open tasks, then review upcoming visits.')}</p></div><a class="btn hero-action" href="#/schedule">${tr('مواعيدي','My schedule')}</a></section>`;
     const {data:techSchedule,error:techScheduleError}=await sb.from('scheduled_visits').select('*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)').order('due_date');
     if(techScheduleError)throw techScheduleError;
     const myDue=techSchedule.filter(r=>scheduledForMe(r)&&!r.visits?.length&&!r.completed_externally_on&&r.due_date<=reminderEnd());
@@ -362,16 +362,16 @@ async function homePage(){
   }
 
   if(me.role==="supervisor"){
-    const [{data:pending=[]},{data:faultCount},{data:scheduled,error:scheduleError}] = await supQ;   // عدّ فقط؛ التفاصيل في صفحة «الأعطال المفتوحة»
+    const [{data:pending=[]},{data:faultCount},{data:scheduled,error:scheduleError},{data:recentVisits=[]}] = await supQ;   // عدّ فقط؛ التفاصيل في صفحة «الأعطال المفتوحة»
     if(scheduleError) throw scheduleError;
     const due = scheduled.filter(x=>!x.visits?.length && !x.completed_externally_on && x.due_date < todayISO());
-    body += `<section class="dashboard-hero"><div><span class="eyebrow">وضوح أكبر. متابعة أسرع.</span><h2>الصيانة تحت السيطرة</h2><p>راجع الزيارات، تابع الأعطال، وخطّط للخطوة التالية.</p></div><a class="btn hero-action" href="#/schedule">${icon('calendar')}جدولة الزيارات</a></section>`;
 
     body += `<div class="kpi">
       <div class="b"><span class="metric-icon">${icon("check")}</span><div class="n">${pending.length}</div><div class="muted">زيارة بانتظار اعتمادك</div></div>
       <a class="b" href="#/faults"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${faultCount??"—"}</div><div class="muted">جهاز يحتاج تدخّلًا</div></a>
       <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n">${due.length}</div><div class="muted">زيارة متأخرة لم تبدأ</div></a>
     </div><div style="height:14px"></div>`;
+    body += dashCharts(scheduled,recentVisits);
 
     body += `<section id="dashboardPriority" class="card priority-card" hidden><div class="spread"><h3>${tr('الأولوية الآن','Priority now')}</h3><a class="btn quiet sm" href="#/schedule">${tr('عرض المواعيد','View schedule')}</a></div>${due.length?`<p>${tr('زيارات متأخرة تحتاج إعادة جدولة أو بدء التنفيذ','Overdue visits need rescheduling or action')}</p><div class="list">${due.slice(0,5).map(r=>`<a class="item" href="#/schedule/${r.contracts.client_id}"><strong data-user-content>${esc(r.contracts.clients.name_ar)}</strong><span class="status-tag danger">${fmt(r.due_date)}</span></a>`).join('')}</div>`:`<p class="muted">${tr('لا توجد زيارات متأخرة. راجع التقارير والأعطال التالية.','No overdue visits. Review the reports and faults below.')}</p>`}</section>`;
     body += `<div class="card"><h3>زيارات بانتظار الاعتماد</h3>
@@ -383,7 +383,7 @@ async function homePage(){
           <span class="pill">مراجعة</span></button>`).join("")}</div>`
         : `<p class="empty">لا توجد زيارات بانتظارك.</p>`}</div>`;
 
-    body += `<a class="card" href="#/faults" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit"><span class="metric-icon warning">${icon("tool")}</span><span style="flex:1"><h3 style="margin:0">أعطال مفتوحة</h3><span class="muted">${faultCount??"—"} جهاز · تُعرض في صفحة مستقلة لتسريع لوحة المتابعة</span></span><span class="btn quiet sm">فتح الصفحة</span></a>`;
+    body += `<a class="card" href="#/faults" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit"><span class="metric-icon warning" style="position:static;flex:none">${icon("tool")}</span><span style="flex:1"><h3 style="margin:0">أعطال مفتوحة</h3><span class="muted">${faultCount??"—"} جهاز · تُعرض في صفحة مستقلة لتسريع لوحة المتابعة</span></span><span class="btn quiet sm">فتح الصفحة</span></a>`;
   }
 
   body += `<div class="card"><div class="spread"><h3>العملاء</h3>
@@ -400,6 +400,24 @@ async function homePage(){
   shell("لوحة المتابعة", body);
 }
 
+
+function monthStartISO(back){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-back);return d.toISOString().slice(0,10);}
+function dashCharts(sched,vis){
+  const today=todayISO(),in30=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+  let done=0,late=0,soon=0,later=0;
+  (sched||[]).forEach(x=>{if(x.visits?.length||x.completed_externally_on)done++;else if(x.due_date<today)late++;else if(x.due_date<=in30)soon++;else later++;});
+  const segs=[["منفّذة",done,"#16a34a"],["متأخرة",late,"#dc2626"],["خلال 30 يومًا",soon,"#f59e0b"],["لاحقًا",later,"#94a3b8"]],tot=done+late+soon+later;
+  const R=54,C=2*Math.PI*R;let off=0;
+  const arcs=tot?segs.map(([l,v,c])=>{const len=v/tot*C,e=`<circle r="${R}" cx="70" cy="70" fill="none" stroke="${c}" stroke-width="16" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;off+=len;return e;}).join(""):"";
+  const donut=`<svg viewBox="0 0 140 140" width="150" height="150" role="img" aria-label="حالة الزيارات المجدولة"><circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--line)" stroke-width="16"/>${arcs}<text x="70" y="68" text-anchor="middle" font-size="26" font-weight="700" fill="currentColor">${tot}</text><text x="70" y="88" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">زيارة مجدولة</text></svg>`;
+  const names=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+  const months=[];for(let i=5;i>=0;i--){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);months.push({k:d.toISOString().slice(0,7),l:names[d.getMonth()],n:0});}
+  (vis||[]).forEach(v=>{const m=months.find(x=>x.k===String(v.visit_date).slice(0,7));if(m)m.n++;});
+  const mx=Math.max(1,...months.map(m=>m.n));
+  const bars=months.map((m,i)=>{const h=Math.round(m.n/mx*90),x=14+i*50;return `<rect x="${x}" y="${110-h}" width="32" height="${h}" rx="6" fill="var(--brand)"/><text x="${x+16}" y="${104-h}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">${m.n||""}</text><text x="${x+16}" y="128" text-anchor="middle" font-size="10" fill="currentColor" opacity=".65">${m.l}</text>`;}).join("");
+  return `<div class="chart-grid"><div class="card"><h3>حالة الزيارات المجدولة</h3><div class="chart-row">${donut}<ul class="legend">${segs.map(([l,v,c])=>`<li><i style="background:${c}"></i>${l}<b>${v}</b></li>`).join("")}</ul></div></div>
+  <div class="card"><h3>الزيارات الفعلية · آخر 6 أشهر</h3><svg viewBox="0 0 320 135" width="100%" role="img" aria-label="الزيارات الشهرية">${bars}</svg></div></div>`;
+}
 async function faultsPage(){
   const {data:parts=[],error:partsError} = await sb.rpc("current_faults");
   if(partsError) throw new Error("تعذر تحميل حالات الأجهزة. تحقق من تطبيق الترقية 005.");
