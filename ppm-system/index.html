@@ -236,6 +236,29 @@ const fmtEnStrict = d => d ? new Date(d).toLocaleDateString("en-GB",{year:"numer
 
 /* ---------------------- ترجمة واجهة الفني (اختيارية لكل حساب) ---------------------- */
 const TR = {
+  "بطاقة الجهاز":"Device card",
+  "رفع طلب صيانة":"Raise a maintenance request",
+  "امسح باركود أي جهاز لعرض صورته المرجعية وحالته بحسب آخر فحص — دون الحاجة لزيارة أو صلاحية على المنشأة.":"Scan any device's barcode to see its reference photo and status from the latest inspection — no visit or site permission needed.",
+  "اكتب رقم الأصل أو الصق الرمز":"Enter the asset no. or paste the code",
+  "هذا الرمز غير معروف":"Unknown code",
+  "تعذر قراءة بيانات الجهاز: ":"Could not load device details: ",
+  "آخر فحص للجهاز":"Latest inspection",
+  "لم يُسجَّل أي فحص معتمد أو مرسل لهذا الجهاز بعد.":"No submitted or approved inspection has been recorded for this device yet.",
+  "عطل مفتوح":"Open fault",
+  "تم إصلاحه":"Resolved",
+  "تاريخ الفحص":"Inspection date",
+  "نوع الزيارة":"Visit type",
+  "رقم التقرير":"Report no.",
+  "صور آخر فحص":"Latest inspection photos",
+  "فتح التقرير":"Open report",
+  "سجل الفحوصات":"Inspection history",
+  "مرسلة":"Submitted",
+  "للاطلاع فقط — هذا الجهاز خارج نطاق فرعك، لذا لا يمكن رفع طلب صيانة له أو فتح تقاريره.":"View only — this device is outside your branch, so you can't raise a request or open its reports.",
+  "مسح جهاز آخر":"Scan another device",
+  "مسح باركود جهاز":"Scan a device barcode",
+  "عرض بطاقة الجهاز":"View device card",
+  "امسح ملصق أي جهاز لمعرفة صورته وحالته.":"Scan any device sticker to see its photo and status.",
+  "اختر الجهاز":"Choose the device",
   "لوحة المتابعة":"Dashboard","جدولة الوقائية":"Preventive Schedule","الإعدادات":"Settings",
   "تسجيل الخروج":"Sign out","إدارة الصيانة":"Maintenance Management","مساحة العمل":"Workspace",
   "الإشعارات":"Notifications","تحديد الكل كمقروء":"Mark all as read","لا توجد إشعارات.":"No notifications.",
@@ -753,13 +776,15 @@ function shell(title, html, bar=""){
   document.title = tr("الصيانة الوقائية — المحتسب");
   const roleAr = tr({supervisor:"مشرف فرع",technician:"فني ميداني",client:"حساب عميل"}[me.role]||"");
   const schedule = location.hash.startsWith("#/schedule"),settings=location.hash.startsWith("#/settings");
+  const device = location.hash.startsWith("#/device");
   const myVisits = location.hash.startsWith("#/myvisits")||location.hash.startsWith("#/report");
   app.innerHTML = `<div class="workspace-shell">
     <aside class="sidebar noprint">
       <a class="brand-lockup" href="#/"><img src="${LOGO}" alt="${tr('شعار المحتسب')}"><span>${esc(preferences.display_name)}<small>${tr("إدارة الصيانة")}</small></span></a>
       <div class="nav-caption">${tr("مساحة العمل")}</div>
-      <nav aria-label="${tr('القائمة الرئيسية')}"><a class="nav-link ${!schedule&&!settings&&!myVisits?'active':''}" href="#/">${icon('home')}<span>${me.role==='client'?tr('أجهزتي'):tr('لوحة المتابعة')}</span></a>
+      <nav aria-label="${tr('القائمة الرئيسية')}"><a class="nav-link ${!schedule&&!settings&&!myVisits&&!device?'active':''}" href="#/">${icon('home')}<span>${me.role==='client'?tr('أجهزتي'):tr('لوحة المتابعة')}</span></a>
       ${me.role==='client'?`<a class="nav-link ${myVisits?'active':''}" href="#/myvisits">${icon('calendar')}<span>${tr('الزيارات والتقارير')}</span></a>`:''}
+      ${me.role!=='client'?`<a class="nav-link ${device?'active':''}" href="#/device">${icon('tool')}<span>${tr('بطاقة الجهاز')}</span></a>`:''}
       ${me.role==='supervisor'?`<a class="nav-link ${schedule?'active':''}" href="#/schedule">${icon('calendar')}<span>${tr('جدولة الوقائية')}</span></a>`:''}${me.role==='supervisor'?`<a class="nav-link ${settings?'active':''}" href="#/settings">${icon('tool')}<span>${tr('الإعدادات')}</span></a>`:''}</nav>
       <div class="sidebar-note">${tr('كل جهاز له قصة.')}<br><strong>${tr('تابعها من مكان واحد.')}</strong>${preferences.support_phone?`<br><a href="tel:${esc(preferences.support_phone)}">${esc(preferences.support_phone)}</a>`:""}</div>
       <div class="account"><span class="avatar">${esc(personName(me)?.slice(0,1)||(isEn()?'U':'م'))}</span><span><strong>${esc(personName(me))}</strong><small>${roleAr} · ${esc(branchLabel(me.branch))}</small></span><button class="icon-button" onclick="logout()" aria-label="${tr('تسجيل الخروج')}">${icon('logout')}</button></div>
@@ -831,6 +856,7 @@ async function route(){
     if(page==="review")      return await reviewPage(id);
     if(page==="report")      return await reportPage(id);
     if(page==="labels")      return await labelsPage(id);
+    if(page==="device")      return await devicePage(id);
     if(page==="scan")        return await scanPage(id);
     return await homePage();
   }catch(e){
@@ -849,6 +875,14 @@ async function route(){
 
 /* ---------------------- الوصول عبر مسح ملصق QR ---------------------- */
 async function scanPage(code){
+  if(me.role!=="client"){
+    // الموظف: القراءة عبر الدالة (أي جهاز، دون التقيد بالفرع)
+    const {data:card,error} = await sb.rpc("device_card",{p_code:decodeURIComponent(code||"")});
+    if(error||!card?.found){ toast(tr("هذا الرمز غير معروف")); return location.hash="#/device"; }
+    if(card.matches) return location.replace("#/device/"+encodeURIComponent(code));
+    window._deviceCard=card;
+    return location.replace("#/device/"+card.asset.id);
+  }
   const {data:a} = await sb.from("assets").select("*").eq("qr_code",code).maybeSingle();
   if(!a){ toast(tr("هذا الرمز غير معروف أو لا يخص فرعك")); return location.hash="#/"; }
   if(me.role==="client"){
@@ -856,13 +890,8 @@ async function scanPage(code){
     return location.hash="#/client/"+a.client_id;
   }
 
-  // الفني: شاشة اختيار — رفع طلب صيانة لهذا الجهاز (الأساسي)، أو متابعته ضمن زيارة وقائية
-  if(me.role==='technician'){
-    history.replaceState(null,"","#/");
-    await homePage();
-    return techAssetSheet(a,{fromScan:true});
-  }
-  return scanOpenPreventive(a);
+  // الموظف (فني/مشرف): بطاقة الجهاز — صورة مرجعية + حالة آخر فحص، ومنها خيارات العمل
+  return location.replace("#/device/"+a.id);
 }
 
 // المشرف (أو الفني من خيار "زيارة وقائية"): افتح زيارة اليوم المفتوحة لهذا العميل أو ابدأ واحدة،
@@ -930,7 +959,8 @@ async function techAssetSheet(a,opts={}){
   await stopTechScan(); closeSheet();
   window._techAsset=a;
   let kitchen="";
-  if(a.location_id){ const {data:l}=await sb.from("locations").select("name,name_en").eq("id",a.location_id).maybeSingle(); if(l) kitchen=locationName(l); }
+  if(a.kitchen) kitchen=locationName(a.kitchen);
+  else if(a.location_id){ const {data:l}=await sb.from("locations").select("name,name_en").eq("id",a.location_id).maybeSingle(); if(l) kitchen=locationName(l); }
   openSheet(`
     <div class="spread"><h3>${tr("طلب صيانة")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
     <div class="card" style="margin:8px 0">
@@ -957,6 +987,98 @@ async function techCreateRequest(assetId){
   sessionStorage.setItem("openAssetAfterLoad", assetId);
   closeSheet(); toast(tr("رُفع طلب الصيانة — اكتب التقرير الآن"));
   location.hash="#/visit/"+data;
+}
+
+/* ---------------------- بطاقة الجهاز: مسح باركود أي جهاز (قراءة فقط لكل الموظفين) ---------------------- */
+const isUuid = x => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x||"");
+async function deviceScanPage(){
+  shell("بطاقة الجهاز",`
+    <div class="card"><h3>${tr("مسح باركود جهاز")}</h3>
+      <p class="muted">${tr("امسح باركود أي جهاز لعرض صورته المرجعية وحالته بحسب آخر فحص — دون الحاجة لزيارة أو صلاحية على المنشأة.")}</p>
+      <div id="deviceReader" style="margin-top:10px"></div>
+      <label for="deviceCode">${tr("رقم الأصل")}</label>
+      <div class="row"><input id="deviceCode" autocomplete="off" placeholder="${tr("اكتب رقم الأصل أو الصق الرمز")}" style="flex:1" onkeydown="if(event.key==='Enter')deviceLookup($('#deviceCode').value)">
+        <button class="btn" onclick="deviceLookup($('#deviceCode').value)">${tr("بحث")}</button></div>
+    </div>`);
+  deviceStartScanner();
+}
+async function deviceStartScanner(){
+  if(scanner){ try{await scanner.stop()}catch(e){} scanner=null; }
+  if(!$("#deviceReader")) return;
+  try{
+    scanner = new Html5Qrcode("deviceReader");
+    await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:230,height:230}}, txt=>{
+      const raw=txt.trim();
+      const s=scanner; scanner=null;
+      Promise.resolve(s&&s.stop()).catch(()=>{}).then(()=>deviceLookup(raw));
+    }, ()=>{});
+  }catch(e){ scanner=null; toast(tr("تعذر فتح الكاميرا. اكتب رقم الأصل.")); }
+}
+async function deviceLookup(raw){
+  let code=(raw||"").trim(); if(!code) return;
+  if(code.includes("/scan/")) code=decodeURIComponent(code.split("/scan/")[1].split(/[?#]/)[0]);
+  const {data:card,error}=await sb.rpc("device_card",{p_code:code});
+  if(error){ toast(tr("تعذر قراءة بيانات الجهاز: ")+error.message,5000); return deviceStartScanner(); }
+  if(!card?.found){ toast(tr("هذا الرمز غير معروف")); return deviceStartScanner(); }
+  if(card.matches) return deviceChooseSheet(card.matches);
+  window._deviceCard=card;
+  location.hash="#/device/"+card.asset.id;
+}
+function deviceChooseSheet(matches){
+  openSheet(`<div class="spread"><h3>${tr("اختر الجهاز")}</h3><button class="btn quiet sm" onclick="closeSheet();deviceStartScanner()">${tr("إغلاق")}</button></div>
+    <div class="list">${matches.map(m=>`<button class="item" onclick="closeSheet();location.hash='#/device/${m.id}'">
+      <span class="body"><span class="t">${esc(clientName({name_ar:m.client_name_ar,name_en:m.client_name_en}))}</span>
+      <span class="s">${esc(assetName(m))} · ${esc(m.asset_no)}</span></span></button>`).join("")}</div>`);
+}
+async function devicePage(id){
+  if(!id) return deviceScanPage();
+  let card=window._deviceCard; window._deviceCard=null;
+  if(!(card?.found&&card.asset&&card.asset.id===id)){
+    const {data,error}=await sb.rpc("device_card",isUuid(id)?{p_asset_id:id}:{p_code:decodeURIComponent(id)});
+    if(error){ toast(tr("تعذر قراءة بيانات الجهاز: ")+error.message,5000); return location.hash="#/device"; }
+    card=data;
+  }
+  if(!card?.found){ toast(tr("هذا الرمز غير معروف")); return location.hash="#/device"; }
+  if(card.matches){ await deviceScanPage(); return deviceChooseSheet(card.matches); }
+  const a=card.asset, last=card.last, kit=card.kitchen;
+  const st = last ? stateOf(last.condition) : null;
+  const note = last ? (isEn() ? (last.notes_en||last.technician_notes) : (last.notes_ar||last.technician_notes)) : "";
+  const parts = last ? (isEn() ? (last.parts_en||last.parts_needed_text) : (last.parts_ar||last.parts_needed_text)) : "";
+  const statusLbl = s => tr(s==="approved"?"معتمدة":"مرسلة");
+  const reportLink = v => card.can_open ? (v.status==="approved" ? `#/report/${v.visit_id||v.id}` : (me.role==="supervisor" ? `#/review/${v.visit_id||v.id}` : `#/visit/${v.visit_id||v.id}`)) : "";
+  const aForSheet = {...a, clients:card.client, kitchen:kit};
+  window._techAsset = aForSheet;
+  const techName = last?.technician ? personName(last.technician) : "";
+  shell("بطاقة الجهاز",`
+    <div class="card">
+      ${a.base_photo_url
+        ? `<div style="text-align:center"><img src="${a.base_photo_url}" alt="${tr("الصورة المرجعية")}" style="width:100%;max-height:320px;border-radius:10px;border:1px solid var(--line);object-fit:cover;cursor:pointer" onclick="openPhotoViewer('${a.base_photo_url}')">
+            <p class="muted" style="margin:6px 0 0;font-size:12.5px">${tr("الصورة المرجعية")}</p></div>`
+        : `<p class="muted" style="margin:0 0 10px">${tr("لا توجد صورة مرجعية لهذا الجهاز بعد — تحقق من الاسم والرقم على الملصق.")}</p>`}
+      <h3 style="margin:12px 0 2px">${esc(assetName(a))}</h3>
+      <p class="muted" style="margin:0">${esc(a.asset_no)} · ${esc(categoryLabel(a.category))}${a.brand?" · "+esc(a.brand):""}${a.model?" "+esc(a.model):""}</p>
+      ${a.serial_no?`<p class="muted" style="margin:2px 0 0">${tr("الرقم التسلسلي: ")}${esc(a.serial_no)}</p>`:""}
+      <p class="muted" style="margin:2px 0 0">${esc(clientName(card.client))}${kit?" · "+esc(locationName(kit)):""}${assetLocation(a)?" · "+esc(assetLocation(a)):""}</p>
+    </div>
+    <div class="card"><h3>${tr("آخر فحص للجهاز")}</h3>
+      ${last?`
+        <div class="row" style="margin-top:6px;flex-wrap:wrap"><span class="dot ${st?.c||""}"></span><b>${esc(condLabel(last.condition))}</b>
+          ${last.open_fault?`<span class="pill" style="color:var(--down)">${tr("عطل مفتوح")}</span>`:(last.resolved?`<span class="pill">${tr("تم إصلاحه")}</span>`:"")}</div>
+        <p class="muted" style="margin:6px 0 0">${tr("تاريخ الفحص")}: ${fmt(last.visit_date)} · ${visitTypeLabel(last.visit_type)} · ${statusLbl(last.status)}
+          ${techName?`<br>${tr("الفني: ")}${esc(techName)}`:""}${last.report_no?`<br>${tr("رقم التقرير")}: ${esc(last.report_no)}`:""}</p>
+        ${note?`<p style="margin:8px 0 0"><b>${tr("ملاحظات الفني")}:</b> ${esc(note)}</p>`:""}
+        ${parts?`<p style="margin:6px 0 0"><b>${tr("القطع المطلوبة")}:</b> ${esc(parts)}</p>`:""}
+        ${(last.photos||[]).length?`<div class="photos" style="margin-top:8px">${last.photos.map(p=>`<img src="${p.url}" onclick="openPhotoViewer('${p.url}'${techName?`,{technicianNames:'${esc(techName)}'}`:""})">`).join("")}</div>`:""}
+        ${card.can_open?`<div style="margin-top:10px"><button class="btn quiet sm" onclick="location.hash='${reportLink(last)}'">${tr("فتح التقرير")}</button></div>`:""}`
+        :`<p class="empty">${tr("لم يُسجَّل أي فحص معتمد أو مرسل لهذا الجهاز بعد.")}</p>`}
+    </div>
+    ${(card.history||[]).length>1?`<div class="card"><h3>${tr("سجل الفحوصات")}</h3><div class="list" style="margin-top:8px">${card.history.map(h=>`
+      <div class="item"><span class="body"><span class="t"><span class="dot ${stateOf(h.condition)?.c||""}"></span> ${esc(condLabel(h.condition))}</span>
+      <span class="s">${fmt(h.visit_date)} · ${visitTypeLabel(h.visit_type)} · ${statusLbl(h.status)}</span></span>
+      ${card.can_open?`<button class="btn quiet sm" onclick="location.hash='${reportLink(h)}'">${tr("فتح التقرير")}</button>`:""}</div>`).join("")}</div></div>`:""}
+    ${card.can_open?`<div class="card"><button class="btn" style="width:100%" onclick="techAssetSheet(window._techAsset,{fromScan:true})">${tr("رفع طلب صيانة")}</button></div>`
+      :`<p class="muted" style="text-align:center">${tr("للاطلاع فقط — هذا الجهاز خارج نطاق فرعك، لذا لا يمكن رفع طلب صيانة له أو فتح تقاريره.")}</p>`}
+    <button class="btn quiet" style="width:100%" onclick="location.hash='#/device'">${tr("مسح جهاز آخر")}</button>`);
 }
 
 /* ---------------------- الرئيسية ---------------------- */
@@ -992,9 +1114,9 @@ async function homePage(){
       }).join("")}</div>`
         : `<p class="empty">${tr("لا توجد صيانات وقائية مستحقة قريباً.")}</p>`}</div>`;
 
-    body += `<div class="card"><div class="spread"><div><h3>${tr("طلب صيانة بمسح الباركود")}</h3>
-      <p class="muted" style="margin:2px 0 0">${tr("عند العميل: امسح ملصق الجهاز وارفع الطلب واكتب التقرير.")}</p></div>
-      <button class="btn" onclick="techScanSheet()">${tr("مسح باركود")}</button></div></div>`;
+    body += `<div class="card"><div class="spread"><div><h3>${tr("بطاقة الجهاز")}</h3>
+      <p class="muted" style="margin:2px 0 0">${tr("امسح ملصق أي جهاز لمعرفة صورته وحالته.")}</p></div>
+      <button class="btn" onclick="location.hash='#/device'">${tr("مسح باركود")}</button></div></div>`;
 
     body += `<div class="card"><h3>${tr("مهامي المفتوحة")}</h3>
       ${myOpen.length?`<div class="list" style="margin-top:10px">${myOpen.map(v=>`
@@ -1022,6 +1144,10 @@ async function homePage(){
       <div class="b"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${parts.length}</div><div class="muted">${tr('جهاز يحتاج تدخّلًا')}</div></div>
       <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n">${due.length}</div><div class="muted">${tr('زيارة متأخرة لم تبدأ')}</div></a>
     </div><div style="height:14px"></div>`;
+
+    body += `<div class="card"><div class="spread"><div><h3>${tr("بطاقة الجهاز")}</h3>
+      <p class="muted" style="margin:2px 0 0">${tr("امسح ملصق أي جهاز لمعرفة صورته وحالته.")}</p></div>
+      <button class="btn" onclick="location.hash='#/device'">${tr("مسح باركود")}</button></div></div>`;
 
     body += `<div class="card"><h3>${tr('زيارات بانتظار الاعتماد')}</h3>
       ${pending.length?`<div class="list" style="margin-top:10px">${pending.map(v=>`
