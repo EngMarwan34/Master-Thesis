@@ -12,8 +12,8 @@ Deno.serve(async req=>{
     const url=Deno.env.get('SUPABASE_URL')!;
     const caller=createClient(url,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:auth}}});
     const {data:{user}}=await caller.auth.getUser();if(!user)return R({error:'جلسة غير صالحة'},401);
-    const {data:me}=await caller.from('profiles').select('role,branch,active').eq('id',user.id).single();
-    if(me?.role!=='supervisor'||!me.active)return R({error:'متاح للمشرف فقط'},403);
+    const {data:me}=await caller.from('profiles').select('role,branch,active,scope').eq('id',user.id).single();
+    if(me?.role!=='supervisor'||me.scope!=='full'||!me.active)return R({error:'متاح للمشرف فقط'},403);
     const b=await req.json();
     const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
     const sameBranch=async(id:string)=>{const {data:t}=await admin.from('profiles').select('branch').eq('id',id).single();return !!t&&t.branch===me.branch;};
@@ -48,14 +48,16 @@ Deno.serve(async req=>{
     if(b.action==='create'){
       const email=String(b.email||'').trim().toLowerCase(),name=String(b.full_name||'').trim();
       if(!/^\S+@\S+\.\S+$/.test(email)||!name||String(b.password||'').length<8)return R({error:'تأكد من الاسم والبريد وكلمة المرور (8 أحرف+)'},400);
-      const role=['supervisor','technician','client'].includes(b.role)?b.role:'technician';
+      const role=['supervisor','technician','client'].includes(b.role)?b.role:'technician';const scope=role==='supervisor'&&b.scope==='limited'?'limited':'full';
       const {data,error}=await admin.auth.admin.createUser({email,password:b.password,email_confirm:true,user_metadata:{full_name:name}});
       if(error||!data.user)return R({error:error?.message||'تعذر إنشاء الحساب'},400);
       const id=data.user.id;
-      const {error:pe}=await admin.from('profiles').insert({id,full_name:name,phone:b.phone||null,role,branch:me.branch,specialties:(Array.isArray(b.specialties)?b.specialties:[]).filter((x:string)=>['تبريد','معدات طبخ','معدات مغاسل'].includes(x)),client_id:b.client_id||null,active:true});
+      const {error:pe}=await admin.from('profiles').insert({id,full_name:name,phone:b.phone||null,role,branch:me.branch,scope,specialties:(Array.isArray(b.specialties)?b.specialties:[]).filter((x:string)=>['تبريد','معدات طبخ','معدات مغاسل'].includes(x)),client_id:b.client_id||null,active:true});
       if(pe){await admin.auth.admin.deleteUser(id);return R({error:'تعذر حفظ الملف الشخصي: '+pe.message},400);}
       const mods=Array.isArray(b.modules)?b.modules:[];
       if(mods.length)await admin.from('user_modules').insert(mods.map((m:string)=>({user_id:id,module_id:m})));
+      const cl=Array.isArray(b.clients)?b.clients:[];
+      if(cl.length)await admin.from('user_clients').insert(cl.map((c:string)=>({user_id:id,client_id:c})));
       return R({ok:true,id});
     }
     return R({error:'إجراء غير معروف'},400);

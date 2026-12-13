@@ -22,7 +22,7 @@ let me=null
 const toast=m=>{const t=$('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4200)}
 const href=m=>m.kind==='link'&&/^https?:\/\//i.test(m.url||'')?m.url:'#/'+m.id
 const pageDoc=m=>'<!doctype html><meta charset=utf-8><body dir=rtl style="font:17px/1.9 Tahoma,Arial;padding:28px;max-width:820px;margin:auto;color:'+(document.documentElement.dataset.theme==='dark'?'#e8edf7':'#17243b')+';background:transparent"><h1>'+esc(m.title)+'</h1>'+esc(m.content||'').split(/\n\s*\n/).map(p=>'<p>'+p.replace(/\n/g,'<br>').replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target=_blank rel=noopener>$1</a>')+'</p>').join('')
-const mine=()=>MODULES.filter(m=>m.sup?me.role==='supervisor':allowed.includes(m.id))
+const mine=()=>MODULES.filter(m=>m.sup?(me.role==='supervisor'&&me.scope!=='limited'):allowed.includes(m.id))
 const ROLE={supervisor:'مشرف',technician:'فني',client:'عميل'}
 const riyadhToday=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})
 
@@ -71,7 +71,7 @@ function route(){
 function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false});return h<12?'صباح الخير':h<18?'مساء الخير':'مساء النور'}
 async function home(){
   const date=new Date().toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'})
-  $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+ROLE[me.role]+'</p></div>'
+  $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+(me.role==='supervisor'&&me.scope==='limited'?'مسؤول':ROLE[me.role])+'</p></div>'
    +(brand.banner?'<div class="banner">'+esc(brand.banner)+'</div>':'')+'<div class="kpis" id="kpis"></div><h2 class="sec">الأقسام</h2><div class="grid">'+mine().map((m,i)=>
    (m.soon?'<div class="mod soon"':'<a class="mod" href="'+href(m)+'"'+(m.kind==='link'?' target="_blank" rel="noopener"':''))+' style="animation-delay:'+i*60+'ms"><div class="ic">'+svg(m.id)+'</div><h3>'+m.title+(m.soon?'<span class="tag">قريباً</span>':'')+'</h3><p>'+m.desc+'</p>'+(m.soon?'</div>':'</a>')).join('')+'</div>'
   if(me.role==='client'||!allowed.includes('dispatch'))return
