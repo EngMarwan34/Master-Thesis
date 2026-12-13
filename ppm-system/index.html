@@ -236,6 +236,11 @@ const fmtEnStrict = d => d ? new Date(d).toLocaleDateString("en-GB",{year:"numer
 
 /* ---------------------- ترجمة واجهة الفني (اختيارية لكل حساب) ---------------------- */
 const TR = {
+  "هذا الجهاز غير مسجل":"This device is not registered",
+  "لا يوجد جهاز بهذا الرمز في النظام.":"No device with this code exists in the system.",
+  "تعذر قراءة بيانات الجهاز":"Could not load device details",
+  "تحقق من الاتصال ثم حاول مرة أخرى.":"Check your connection and try again.",
+  "حسنًا — فحص الجهاز التالي":"OK — scan the next device",
   "بطاقة الجهاز":"Device card",
   "رفع طلب صيانة":"Raise a maintenance request",
   "امسح باركود أي جهاز لعرض صورته المرجعية وحالته بحسب آخر فحص — دون الحاجة لزيارة أو صلاحية على المنشأة.":"Scan any device's barcode to see its reference photo and status from the latest inspection — no visit or site permission needed.",
@@ -878,7 +883,7 @@ async function scanPage(code){
   if(me.role!=="client"){
     // الموظف: القراءة عبر الدالة (أي جهاز، دون التقيد بالفرع)
     const {data:card,error} = await sb.rpc("device_card",{p_code:decodeURIComponent(code||"")});
-    if(error||!card?.found){ toast(tr("هذا الرمز غير معروف")); return location.hash="#/device"; }
+    if(error||!card?.found){ window._deviceMissing=decodeURIComponent(code||""); return location.replace("#/device"); }
     if(card.matches) return location.replace("#/device/"+encodeURIComponent(code));
     window._deviceCard=card;
     return location.replace("#/device/"+card.asset.id);
@@ -1000,6 +1005,7 @@ async function deviceScanPage(){
       <div class="row"><input id="deviceCode" autocomplete="off" placeholder="${tr("اكتب رقم الأصل أو الصق الرمز")}" style="flex:1" onkeydown="if(event.key==='Enter')deviceLookup($('#deviceCode').value)">
         <button class="btn" onclick="deviceLookup($('#deviceCode').value)">${tr("بحث")}</button></div>
     </div>`);
+  if(window._deviceMissing!==undefined){ const c=window._deviceMissing; window._deviceMissing=undefined; return deviceNotFoundSheet(c); }
   deviceStartScanner();
 }
 async function deviceStartScanner(){
@@ -1017,28 +1023,42 @@ async function deviceStartScanner(){
 async function deviceLookup(raw){
   let code=(raw||"").trim(); if(!code) return;
   if(code.includes("/scan/")) code=decodeURIComponent(code.split("/scan/")[1].split(/[?#]/)[0]);
+  const rd=$("#deviceReader"); if(rd) rd.innerHTML=`<div class="loading-screen" style="min-height:120px"><div class="spinner"></div></div>`;
   const {data:card,error}=await sb.rpc("device_card",{p_code:code});
-  if(error){ toast(tr("تعذر قراءة بيانات الجهاز: ")+error.message,5000); return deviceStartScanner(); }
-  if(!card?.found){ toast(tr("هذا الرمز غير معروف")); return deviceStartScanner(); }
+  if(error) return deviceNotFoundSheet(code,error.message);
+  if(!card?.found) return deviceNotFoundSheet(code);
   if(card.matches) return deviceChooseSheet(card.matches);
   window._deviceCard=card;
   location.hash="#/device/"+card.asset.id;
 }
+function deviceNotFoundSheet(code,errMsg){
+  stopDeviceScan();
+  openSheet(`<div style="text-align:center;padding:8px 4px">
+    <div style="font-size:44px;line-height:1">⚠️</div>
+    <h3 style="margin:10px 0 6px">${tr(errMsg?"تعذر قراءة بيانات الجهاز":"هذا الجهاز غير مسجل")}</h3>
+    <p class="muted" style="margin:0 0 4px">${tr(errMsg?"تحقق من الاتصال ثم حاول مرة أخرى.":"لا يوجد جهاز بهذا الرمز في النظام.")}</p>
+    ${code?`<p dir="ltr" style="margin:6px 0 0;font-weight:600;word-break:break-all">${esc(code)}</p>`:""}
+    <button class="btn" style="width:100%;margin-top:16px" onclick="closeSheet()">${tr("حسنًا — فحص الجهاز التالي")}</button></div>`);
+  window._onSheetClose=()=>{ if(location.hash.startsWith("#/device")) deviceScanPage(); };
+}
+async function stopDeviceScan(){ const s=scanner; scanner=null; if(s){ try{await s.stop()}catch(e){} } }
 function deviceChooseSheet(matches){
-  openSheet(`<div class="spread"><h3>${tr("اختر الجهاز")}</h3><button class="btn quiet sm" onclick="closeSheet();deviceStartScanner()">${tr("إغلاق")}</button></div>
-    <div class="list">${matches.map(m=>`<button class="item" onclick="closeSheet();location.hash='#/device/${m.id}'">
+  stopDeviceScan();
+  openSheet(`<div class="spread"><h3>${tr("اختر الجهاز")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق")}</button></div>
+    <div class="list">${matches.map(m=>`<button class="item" onclick="window._onSheetClose=null;closeSheet();location.hash='#/device/${m.id}'">
       <span class="body"><span class="t">${esc(clientName({name_ar:m.client_name_ar,name_en:m.client_name_en}))}</span>
       <span class="s">${esc(assetName(m))} · ${esc(m.asset_no)}</span></span></button>`).join("")}</div>`);
+  window._onSheetClose=()=>{ if(location.hash.startsWith("#/device")) deviceScanPage(); };
 }
 async function devicePage(id){
   if(!id) return deviceScanPage();
   let card=window._deviceCard; window._deviceCard=null;
   if(!(card?.found&&card.asset&&card.asset.id===id)){
     const {data,error}=await sb.rpc("device_card",isUuid(id)?{p_asset_id:id}:{p_code:decodeURIComponent(id)});
-    if(error){ toast(tr("تعذر قراءة بيانات الجهاز: ")+error.message,5000); return location.hash="#/device"; }
+    if(error){ window._deviceMissing=""; return location.replace("#/device"); }
     card=data;
   }
-  if(!card?.found){ toast(tr("هذا الرمز غير معروف")); return location.hash="#/device"; }
+  if(!card?.found){ window._deviceMissing=isUuid(id)?"":decodeURIComponent(id); return location.replace("#/device"); }
   if(card.matches){ await deviceScanPage(); return deviceChooseSheet(card.matches); }
   const a=card.asset, last=card.last, kit=card.kitchen;
   const st = last ? stateOf(last.condition) : null;
@@ -1943,7 +1963,12 @@ function openSheet(html){
   d.addEventListener("click",e=>{ if(e.target===d) closeSheet(); });
   document.body.appendChild(d);
 }
-function closeSheet(){ if(techScanner){ stopTechScan(); } $("#sheetEl")?.remove(); }
+function closeSheet(){
+  if(techScanner){ stopTechScan(); }
+  $("#sheetEl")?.remove();
+  const f=window._onSheetClose; window._onSheetClose=null;
+  if(f) f();
+}
 
 async function openAsset(assetId){
   const a = window._assets.find(x=>x.id===assetId);
