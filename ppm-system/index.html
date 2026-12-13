@@ -193,8 +193,7 @@ function cfg(){
   const {data:p} = await sb.from("profiles").select("*").eq("id",session.user.id).single();
   if(!p || !p.active){ await sb.auth.signOut(); return loginScreen("الحساب غير مفعّل أو لا يوجد ملف صلاحيات له. راجع مشرف النظام."); }
   me = p;
-  await loadPersonalPreferences();
-  try{await loadPreferences();}catch(e){toast(e.message,6000);}
+  await Promise.all([loadPersonalPreferences(),loadPreferences().catch(e=>toast(e.message,6000))]);
   window.addEventListener("hashchange",route);
   route();
 })();
@@ -337,7 +336,11 @@ async function scanPage(code){
 async function homePage(){
   if(me.role==="client") return clientHome();
 
-  const {data:clients=[]} = await sb.from("clients").select("*").order("name_ar");
+  const supQ = me.role==="supervisor" ? Promise.all([
+    sb.from("visits").select("id,visit_date,client_id,check_out,visit_type,clients(name_ar)").eq("status","submitted").order("check_out"),
+    sb.rpc("current_faults_count"),
+    sb.from("scheduled_visits").select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date")]) : null;
+  const {data:clients=[]} = await sb.from("clients").select("id,name_ar,type,city").order("name_ar");
   let body = "";
 
   if(me.role==="technician"){
@@ -359,11 +362,7 @@ async function homePage(){
   }
 
   if(me.role==="supervisor"){
-    const {data:pending=[]} = await sb.from("visits")
-      .select("id,visit_date,client_id,check_out,visit_type,clients(name_ar)").eq("status","submitted").order("check_out");
-    const {data:faultCount} = await sb.rpc("current_faults_count");   // عدّ فقط؛ التفاصيل في صفحة «الأعطال المفتوحة»
-    const {data:scheduled,error:scheduleError} = await sb.from("scheduled_visits")
-      .select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date");
+    const [{data:pending=[]},{data:faultCount},{data:scheduled,error:scheduleError}] = await supQ;   // عدّ فقط؛ التفاصيل في صفحة «الأعطال المفتوحة»
     if(scheduleError) throw scheduleError;
     const due = scheduled.filter(x=>!x.visits?.length && !x.completed_externally_on && x.due_date < todayISO());
     body += `<section class="dashboard-hero"><div><span class="eyebrow">وضوح أكبر. متابعة أسرع.</span><h2>الصيانة تحت السيطرة</h2><p>راجع الزيارات، تابع الأعطال، وخطّط للخطوة التالية.</p></div><a class="btn hero-action" href="#/schedule">${icon('calendar')}جدولة الزيارات</a></section>`;

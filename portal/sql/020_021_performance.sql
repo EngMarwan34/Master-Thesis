@@ -1,0 +1,3 @@
+-- 020/021: تسريع الصيانة الوقائية (مطبّق على المشروع الجديد)
+-- can_see_client باستعلام واحد بدل عدة استدعاءات، فهارس إضافية، و current_faults بدالة SECURITY DEFINER
+-- (النسخة الكاملة في سجل migrations: portal_020_perf_can_see_client / portal_021_fast_current_faults)
