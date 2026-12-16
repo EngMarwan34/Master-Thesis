@@ -1112,7 +1112,7 @@ async function homePage(){
     const [{data:myOpen,error:openError},{data:scheduled,error:scheduleError},{data:allLocations,error:locError}] = await Promise.all([
       sb.rpc("my_open_visits"),
       sb.from("scheduled_visits").select("*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)").order("due_date"),
-      sb.from("locations").select("client_id")
+      sb.from("locations").select("client_id").eq("archived",false)
     ]);
     if(openError) throw openError;
     if(scheduleError) throw scheduleError;
@@ -1372,7 +1372,7 @@ async function clientPage(id){
   const {data:c} = await sb.from("clients").select("*").eq("id",id).single();
   if(!c) return toast(tr("العميل غير موجود"));
   const {data:assets=[]} = await sb.from("assets").select("*").eq("client_id",id).eq("active",true).order("asset_no");
-  const {data:locations=[]} = await sb.from("locations").select("*").eq("client_id",id).order("name");
+  const {data:locations=[]} = await sb.from("locations").select("*").eq("client_id",id).eq("archived",false).order("name");
   const {data:allVisits=[]} = await sb.from("visits").select("*,locations(name,name_en)").eq("client_id",id).order("visit_date",{ascending:false}).limit(300);
   const showAllVisits = window._clientShowAllVisits===true;
   const visits = showAllVisits ? allVisits : allVisits.slice(0,12);

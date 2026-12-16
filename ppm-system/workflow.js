@@ -58,7 +58,7 @@ async function schedulePage(){
   const [scheduleResult,contractResult,locationResult]=await Promise.all([
     sb.from('scheduled_visits').select('*,contracts(*,clients(name_ar,name_en)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status,location_id)').order('due_date'),
     sb.from('contracts').select('*,clients(name_ar,name_en)').order('end_date'),
-    sb.from('locations').select('client_id')
+    sb.from('locations').select('client_id').eq('archived',false)
   ]);
   if(scheduleResult.error||contractResult.error)throw scheduleResult.error||contractResult.error;
   const rows=(scheduleResult.data||[]).filter(r=>!clientId||r.contracts.client_id===clientId);
