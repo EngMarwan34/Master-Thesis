@@ -1767,7 +1767,7 @@ async function openScheduleKitchens(scheduleId, clientId){
 }
 
 async function loadVisit(id){
-  const {data:v} = await sb.from("visits").select("*,clients(*),locations(name,name_en)").eq("id",id).single();
+  const {data:v} = await sb.from("visits").select("*,clients(*),locations(name,name_en,floor_ar,floor_en)").eq("id",id).single();
   if(!v)throw new Error(tr("الزيارة غير موجودة"));
   const {data:team,error:teamError}=await sb.rpc("visit_team",{p_visit_id:id});
   if(teamError)throw teamError;v.team=team||[];
@@ -1828,7 +1828,7 @@ async function visitPage(id){
   const needsAssignment = isEmergency && !v.technician_id; // طلب طارئة من العميل، ما زال بلا فني
   const canAddHelper = !readOnly && (!isEmergency || needsAssignment) && (me.role==="supervisor" || v.team.some(t=>t.technician_id===me.id));
   const canEditCrm = me.role==="supervisor"; // الفني لا يتعامل مع تذكرة CRM ولا عرض السعر — هذا للمشرف فقط
-  body += `<div class="card"><h3>${esc(clientName(v.clients))}${v.locations?.name?` · ${esc(locationName(v.locations))}`:""}</h3>
+  body += `<div class="card"><h3>${esc(clientName(v.clients))}${v.locations?.name?` · ${esc(locationName(v.locations))}`:""}${v.locations?.floor_ar?` · ${esc(isEn()&&v.locations.floor_en?v.locations.floor_en:v.locations.floor_ar)}`:""}</h3>
     <p class="muted">${tr("زيارة ")}${fmt(v.visit_date)} · ${tr("بدأت ")}${time(v.check_in)}</p>
     <div class="row">${(v.team||[]).map(t=>`<span class="pill">${esc(personName(t))}</span>`).join("")}
       ${canAddHelper?`<button class="btn quiet sm" onclick="addVisitHelper('${v.id}')">${needsAssignment?tr("تكليف فني"):tr("+ إضافة فني للمساعدة")}</button>`:""}</div>
@@ -2693,8 +2693,8 @@ async function reportPage(id){
       <div style="flex:1">
         <h2 style="margin:0" data-lang="ar">${v.visit_type==="emergency"?"تقرير صيانة طارئة":"تقرير زيارة صيانة وقائية"}</h2>
         <h2 style="margin:0;display:none" data-lang="en" dir="ltr">${v.visit_type==="emergency"?"Emergency Maintenance Report":"Preventive Maintenance Visit Report"}</h2>
-        <div style="margin-top:6px;font-weight:600" data-lang="ar">${esc(v.clients.name_ar)}${v.locations?.name?" — "+esc(v.locations.name):""}</div>
-        <div style="margin-top:6px;font-weight:600;display:none" data-lang="en" dir="ltr">${esc(v.clients.name_en||v.clients.name_ar||"")}${v.locations?.name?" — "+esc(v.locations.name_en||v.locations.name):""}</div>
+        <div style="margin-top:6px;font-weight:600" data-lang="ar">${esc(v.clients.name_ar)}${v.locations?.name?" — "+esc(v.locations.name):""}${v.locations?.floor_ar?" — "+esc(v.locations.floor_ar):""}</div>
+        <div style="margin-top:6px;font-weight:600;display:none" data-lang="en" dir="ltr">${esc(v.clients.name_en||v.clients.name_ar||"")}${v.locations?.name?" — "+esc(v.locations.name_en||v.locations.name):""}${v.locations?.floor_ar?" — "+esc(v.locations.floor_en||v.locations.floor_ar):""}</div>
       </div>
       <div style="text-align:end;font-size:12px">
         <div><b>${v.report_no?esc(v.report_no):`<span data-lang="ar">مسودة</span><span data-lang="en" dir="ltr" style="display:none">Draft</span>`}</b></div>
