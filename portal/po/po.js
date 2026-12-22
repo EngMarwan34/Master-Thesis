@@ -9,7 +9,7 @@ const devCls=s=>s==='تم الإصلاح'?'b-ok':s==='متوقف'?'b-bad':s==='�
 const money=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
 const num=v=>v===''||v==null?0:Number(v)
 const stOf=(q,s)=>s>=q&&q>0?'تم التوريد':s>0?'توريد جزئي':'لم يتم التوريد'
-let customers=[],pos=[],items=[],q=''
+let customers=[],pos=[],items=[],poAssets=[],q=''
 const route=()=>{const h=location.hash.slice(1).split('=');return {k:h[0],id:h[1]}}
 function go(h){location.hash=h}
 addEventListener('hashchange',render)
@@ -17,7 +17,7 @@ async function guard(p){const r=await p;if(r.error){if(/permission|policy|denied
 function dlg(html,onsubmit){$('#dform').innerHTML=html+'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">حفظ</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const b=$('#sv');b.disabled=true;try{await onsubmit(new FormData($('#dform')));$('#dlg').close();toast('تم الحفظ')}catch(err){toast('تعذر: '+(err.message||err))}finally{b.disabled=false}}}
-async function loadAll(){[customers,pos,items]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status'))])}
+async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
 async function render(){
   try{await loadAll()}catch(e){return}
   const r=route()
@@ -41,22 +41,27 @@ async function custForm(c){
   async f=>{const v={name:f.get('name').trim(),contact:f.get('contact').trim()||null,phone:f.get('phone').trim()||null,client_id:f.get('client_id')||null,notes:f.get('notes').trim()||null}
     const r=c?await sb.from('po_customers').update(v).eq('id',c.id):await sb.from('po_customers').insert(v);if(r.error)throw r.error;await render()})}
 /* ---------- صفحة العميل ---------- */
+function devs(pid){const a=poAssets.filter(x=>x.po_id===pid);return a.length?a.map(x=>esc((x.assets?.name_ar||'')+(x.assets?.asset_no?' · '+x.assets.asset_no:''))).join('<br>'):'—'}
 function customerPage(id){
   const c=customers.find(x=>x.id===id),o=pos.filter(p=>p.customer_id===id),ids=new Set(o.map(p=>p.id)),it=items.filter(i=>ids.has(i.po_id))
   const done=it.filter(i=>i.status==='تم التوريد').length,total=o.reduce((s,p)=>s+num(p.amount),0)
   $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / عميل</div><h1>'+esc(c.name)+'</h1></div><span class="spacer"></span><button id="ed">تعديل</button><button id="dl" class="danger">حذف</button><button class="primary" id="addP">+ أمر شراء</button></div>'
    +'<div class="stats"><div class="stat"><b>'+o.length+'</b><span>أمر شراء</span></div><div class="stat"><b>'+done+' / '+it.length+'</b><span>بنود مورَّدة</span></div><div class="stat"><b>'+o.filter(p=>p.invoice_status!=='مدفوعة').length+'</b><span>فواتير غير مسددة</span></div><div class="stat"><b>'+money(total)+'</b><span>إجمالي الأوامر (ر.س)</span></div></div>'
-   +'<div class="tw"><table><thead><tr><th>رقم الأمر</th><th>التاريخ</th><th>المبلغ</th><th>التوريد</th><th>الفاتورة</th></tr></thead><tbody>'
+   +'<div class="tw"><table><thead><tr><th>رقم الأمر</th><th>التاريخ</th><th>الأجهزة</th><th>المبلغ</th><th>التوريد</th><th>الفاتورة</th></tr></thead><tbody>'
    +(o.length?o.map(p=>{const pi=items.filter(i=>i.po_id===p.id),d=pi.filter(i=>i.status==='تم التوريد').length
-     return '<tr class="click" data-p="'+p.id+'"><td><b dir="ltr">'+esc(p.po_no)+'</b></td><td>'+esc(p.po_date||'—')+'</td><td>'+money(p.amount)+'</td><td>'+d+' / '+pi.length+'<div class="bar"><i style="width:'+(pi.length?d/pi.length*100:0)+'%"></i></div></td><td><span class="badge '+invCls(p.invoice_status)+'">'+esc(p.invoice_status)+'</span></td></tr>'}).join(''):'<tr><td colspan="5" class="empty">لا توجد أوامر شراء لهذا العميل بعد.</td></tr>')+'</tbody></table></div>'
+     return '<tr class="click" data-p="'+p.id+'"><td><b dir="ltr">'+esc(p.po_no)+'</b></td><td>'+esc(p.po_date||'—')+'</td><td>'+devs(p.id)+'</td><td>'+money(p.amount)+'</td><td>'+d+' / '+pi.length+'<div class="bar"><i style="width:'+(pi.length?d/pi.length*100:0)+'%"></i></div></td><td><span class="badge '+invCls(p.invoice_status)+'">'+esc(p.invoice_status)+'</span></td></tr>'}).join(''):'<tr><td colspan="6" class="empty">لا توجد أوامر شراء لهذا العميل بعد.</td></tr>')+'</tbody></table></div>'
   $('#ed').onclick=()=>custForm(c);$('#addP').onclick=()=>poForm(c)
   $('#dl').onclick=async()=>{if(!confirm('حذف العميل «'+c.name+'» مع كل أوامر الشراء والبنود؟ لا يمكن التراجع.'))return;const {error}=await sb.from('po_customers').delete().eq('id',id);if(error)return toast(error.message);toast('تم الحذف');go('')}}
-function poForm(c,p){
+async function poForm(c,p){
+  const as=!p&&c.client_id?((await sb.from('assets').select('id,name_ar,asset_no').eq('client_id',c.client_id).eq('active',true).order('asset_no')).data||[]):[]
   dlg('<h2>'+(p?'تعديل أمر الشراء':'أمر شراء جديد · '+esc(c.name))+'</h2><div class="f"><div class="two"><label>رقم أمر الشراء<input name="po_no" required dir="ltr" value="'+esc(p?.po_no)+'"></label><label>التاريخ<input name="po_date" type="date" value="'+esc(p?.po_date||new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'}))+'"></label></div>'
-   +'<div class="two"><label>المبلغ (ر.س)<input name="amount" type="number" step="0.01" value="'+esc(p?.amount)+'"></label><label>ملاحظات<input name="notes" value="'+esc(p?.notes)+'"></label></div></div>',
+   +'<div class="two"><label>المبلغ (ر.س)<input name="amount" type="number" step="0.01" value="'+esc(p?.amount)+'"></label><label>ملاحظات<input name="notes" value="'+esc(p?.notes)+'"></label></div>'+(as.length?'<div><b>الجهاز / الأجهزة</b> <small class="hint">(اختياري، يمكن الربط لاحقاً)</small><input id="aq" type="search" placeholder="ابحث بالاسم أو رقم الأصل…" style="margin:6px 0"><div class="plist" id="pl">'+as.map(a=>'<label style="display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:6px 12px" data-t="'+esc((a.name_ar+' '+(a.asset_no||'')).toLowerCase())+'"><input type="checkbox" name="a" value="'+a.id+'" style="width:auto;min-height:0">'+esc(a.name_ar)+(a.asset_no?' · '+esc(a.asset_no):'')+'</label>').join('')+'</div></div>':'')+'</div>',
   async f=>{const v={po_no:f.get('po_no').trim(),po_date:f.get('po_date')||null,amount:f.get('amount')===''?null:Number(f.get('amount')),notes:f.get('notes').trim()||null}
     let r;if(p)r=await sb.from('purchase_orders').update(v).eq('id',p.id);else r=await sb.from('purchase_orders').insert({...v,customer_id:c.id}).select('id').single()
-    if(r.error)throw r.error;await render();if(!p&&r.data)go('p='+r.data.id)})}
+    if(r.error)throw r.error
+    if(!p&&r.data&&f.getAll('a').length){const {error}=await sb.from('po_assets').insert(f.getAll('a').map(x=>({po_id:r.data.id,asset_id:x})));if(error)throw error}
+    await render();if(!p&&r.data)go('p='+r.data.id)})
+  const aq=$('#aq');if(aq)aq.oninput=e=>{const v=e.target.value.trim().toLowerCase();document.querySelectorAll('#pl label').forEach(l=>l.hidden=v&&!l.dataset.t.includes(v))}}
 /* ---------- صفحة أمر الشراء ---------- */
 async function orderPage(id){
   const [p,its,pa]=await Promise.all([sb.from('purchase_orders').select('*').eq('id',id).single(),sb.from('po_items').select('*').eq('po_id',id).order('created_at'),sb.from('po_assets').select('device_status,asset_id,assets(id,name_ar,asset_no)').eq('po_id',id)])
@@ -70,9 +75,9 @@ async function orderPage(id){
    +(o.notes?'<p class="hint">'+esc(o.notes)+'</p>':'')
    +'<div class="sec"><h2>الأصول / الأجهزة المرتبطة</h2><span class="spacer"></span><button id="addA">+ ربط أصل</button></div><div class="chips" id="assets">'
    +(A.length?A.map(a=>'<div class="achip"><b>'+esc(aname(a.assets))+'</b><select data-dev="'+a.asset_id+'">'+DEV.map(s=>'<option '+(a.device_status===s?'selected':'')+'>'+s+'</option>').join('')+'</select><button data-unlink="'+a.asset_id+'" class="danger" title="فك الربط" style="padding:2px 9px;min-height:30px">×</button></div>').join(''):'<p class="hint">لم يُربط أي أصل بعد.'+(c.client_id?'':' اربط العميل بعميل في الصيانة الوقائية من «تعديل» لاختيار أصوله.')+'</p>')+'</div>'
-   +'<div class="sec"><h2>البنود</h2><span class="spacer"></span><button class="primary" id="addI">+ بند</button></div><div class="tw"><table><thead><tr><th>#</th><th>البند</th><th>الكود المسحوب</th><th>الكمية</th><th>المورَّد</th><th>الحالة</th><th>الأصل</th><th></th></tr></thead><tbody>'
-   +(I.length?I.map((i,n)=>{const as=A.find(a=>a.asset_id===i.asset_id);return '<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+(i.notes?'<div class="hint">'+esc(i.notes)+'</div>':'')+'</td><td dir="ltr">'+esc(i.code||'—')+'</td><td>'+num(i.qty)+'</td><td>'+num(i.supplied_qty)+'</td><td><span class="badge '+itCls(i.status)+'">'+i.status+'</span></td><td>'+esc(as?aname(as.assets):'—')+'</td>'
-     +'<td><div class="rowacts">'+(i.status!=='تم التوريد'?'<button data-ok="'+i.id+'" class="primary" style="padding:2px 10px">تم التوريد</button>':'')+'<button data-ei="'+i.id+'">تعديل</button><button data-di="'+i.id+'" class="danger">حذف</button></div></td></tr>'}).join(''):'<tr><td colspan="8" class="empty">لا توجد بنود. أضف البنود المطلوبة في هذا الأمر.</td></tr>')+'</tbody></table></div>'
+   +'<div class="sec"><h2>البنود</h2><span class="spacer"></span><button class="primary" id="addI">+ بند</button></div><div class="tw"><table><thead><tr><th>#</th><th>البند</th><th>الكود المسحوب</th><th>الكمية</th><th>المورَّد</th><th>مدة التوريد</th><th>الحالة</th><th>الأصل</th><th></th></tr></thead><tbody>'
+   +(I.length?I.map((i,n)=>{const as=A.find(a=>a.asset_id===i.asset_id);return '<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+(i.notes?'<div class="hint">'+esc(i.notes)+'</div>':'')+'</td><td dir="ltr">'+esc(i.code||'—')+'</td><td>'+num(i.qty)+'</td><td>'+num(i.supplied_qty)+'</td><td>'+lead(o,i)+'</td><td><span class="badge '+itCls(i.status)+'">'+i.status+'</span></td><td>'+esc(as?aname(as.assets):'—')+'</td>'
+     +'<td><div class="rowacts">'+(i.status!=='تم التوريد'?'<button data-ok="'+i.id+'" class="primary" style="padding:2px 10px">تم التوريد</button>':'')+'<button data-ei="'+i.id+'">تعديل</button><button data-di="'+i.id+'" class="danger">حذف</button></div></td></tr>'}).join(''):'<tr><td colspan="9" class="empty">لا توجد بنود. أضف البنود المطلوبة في هذا الأمر.</td></tr>')+'</tbody></table></div>'
   $('#ed').onclick=()=>poForm(c,o)
   $('#dl').onclick=async()=>{if(!confirm('حذف أمر الشراء وبنوده؟'))return;const {error}=await sb.from('purchase_orders').delete().eq('id',id);if(error)return toast(error.message);toast('تم الحذف');go('c='+c.id)}
   $('#inv').onchange=async e=>{const {error}=await sb.from('purchase_orders').update({invoice_status:e.target.value}).eq('id',id);toast(error?error.message:'تم تحديث حالة الفاتورة')}
@@ -87,11 +92,13 @@ async function orderPage(id){
     if(d.ei)itemForm(o,A,I.find(x=>x.id===d.ei))
     if(d.di&&confirm('حذف البند؟')){const {error}=await sb.from('po_items').delete().eq('id',d.di);if(error)throw error;orderPage(id)}
     }catch(err){toast('تعذر: '+(err.message||err))}}}
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
+function lead(o,i){if(i.lead_time_days==null)return '—';let t=i.lead_time_days+' يوم';if(o.po_date){const e=addDays(o.po_date,i.lead_time_days),late=i.status!=='تم التوريد'&&e<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});t+='<div class="hint" style="'+(late?'color:var(--bad);font-weight:700':'')+'">حتى '+e+(late?' · متأخر':'')+'</div>'}return t}
 function itemForm(o,A,i){
   dlg('<h2>'+(i?'تعديل البند':'بند جديد')+'</h2><div class="f"><label>وصف البند<input name="description" required value="'+esc(i?.description)+'"></label><label>الكود المسحوب<input name="code" dir="ltr" value="'+esc(i?.code)+'" placeholder="كود الصنف المسحوب من المستودع"></label>'
-   +'<div class="two"><label>الكمية المطلوبة<input name="qty" type="number" min="0" step="any" value="'+esc(i?.qty??1)+'"></label><label>الكمية المورَّدة<input name="supplied_qty" type="number" min="0" step="any" value="'+esc(i?.supplied_qty??0)+'"></label></div>'
+   +'<div class="two"><label>الكمية المطلوبة<input name="qty" type="number" min="0" step="any" value="'+esc(i?.qty??1)+'"></label><label>الكمية المورَّدة<input name="supplied_qty" type="number" min="0" step="any" value="'+esc(i?.supplied_qty??0)+'"></label></div><label>مدة التوريد (بالأيام من تاريخ الأمر)<input name="lead_time_days" type="number" min="0" step="1" value="'+esc(i?.lead_time_days)+'"></label>'
    +'<label>الأصل المرتبط<select name="asset_id"><option value="">— غير محدد —</option>'+A.map(a=>'<option value="'+a.asset_id+'" '+(i?.asset_id===a.asset_id?'selected':'')+'>'+esc((a.assets?.name_ar||'')+(a.assets?.asset_no?' · '+a.assets.asset_no:''))+'</option>').join('')+'</select></label><label>ملاحظات<input name="notes" value="'+esc(i?.notes)+'"></label></div>',
-  async f=>{const qy=num(f.get('qty')),sp=num(f.get('supplied_qty')),v={description:f.get('description').trim(),code:f.get('code').trim()||null,qty:qy,supplied_qty:sp,status:stOf(qy,sp),asset_id:f.get('asset_id')||null,notes:f.get('notes').trim()||null}
+  async f=>{const qy=num(f.get('qty')),sp=num(f.get('supplied_qty')),v={description:f.get('description').trim(),code:f.get('code').trim()||null,qty:qy,supplied_qty:sp,status:stOf(qy,sp),asset_id:f.get('asset_id')||null,lead_time_days:f.get('lead_time_days')===''?null:Number(f.get('lead_time_days')),notes:f.get('notes').trim()||null}
     const r=i?await sb.from('po_items').update(v).eq('id',i.id):await sb.from('po_items').insert({...v,po_id:o.id});if(r.error)throw r.error;await orderPage(o.id)})}
 async function linkForm(o,c,A){
   if(!c.client_id){toast('اربط العميل بعميل في الصيانة الوقائية أولاً (تعديل العميل) لاختيار أصوله');return}
