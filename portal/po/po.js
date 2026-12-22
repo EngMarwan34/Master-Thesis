@@ -7,6 +7,10 @@ const INV=['لم تصدر','صدرت','مدفوعة جزئيًا','مدفوعة'
 const invCls=s=>s==='مدفوعة'?'b-ok':s==='لم تصدر'?'b-bad':'b-warn',itCls=s=>s==='تم التوريد'?'b-ok':s==='توريد جزئي'?'b-warn':'b-mute'
 const devCls=s=>s==='تم الإصلاح'?'b-ok':s==='متوقف'?'b-bad':s==='قيد التنفيذ'?'b-info':'b-mute'
 const money=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
+const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
+const stepDate=(p,k)=>k==='issued'?(p.po_date||p.created_at||'مُصدر'):p[k]
+const stage=p=>{let n=1;for(let i=1;i<5;i++)if(p[STEPS[i][0]])n=i+1;else break;return n}
+const stageBadge=p=>{const n=stage(p);return '<span class="badge '+(n===5?'b-ok':n===1?'b-mute':'b-info')+'">'+(n===5?'✓ ':'')+STEPS[n-1][1]+'</span>'}
 const num=v=>v===''||v==null?0:Number(v)
 const stOf=(q,s)=>s>=q&&q>0?'تم التوريد':s>0?'توريد جزئي':'لم يتم التوريد'
 let customers=[],pos=[],items=[],poAssets=[],q=''
@@ -17,7 +21,7 @@ async function guard(p){const r=await p;if(r.error){if(/permission|policy|denied
 function dlg(html,onsubmit){$('#dform').innerHTML=html+'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">حفظ</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const b=$('#sv');b.disabled=true;try{await onsubmit(new FormData($('#dform')));$('#dlg').close();toast('تم الحفظ')}catch(err){toast('تعذر: '+(err.message||err))}finally{b.disabled=false}}}
-async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
+async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,installed_at,invoiced_at,paid_at').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
 async function render(){
   try{await loadAll()}catch(e){return}
   const r=route()
@@ -47,9 +51,9 @@ function customerPage(id){
   const done=it.filter(i=>i.status==='تم التوريد').length,total=o.reduce((s,p)=>s+num(p.amount),0)
   $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / عميل</div><h1>'+esc(c.name)+'</h1></div><span class="spacer"></span><button id="ed">تعديل</button><button id="dl" class="danger">حذف</button><button class="primary" id="addP">+ أمر شراء</button></div>'
    +'<div class="stats"><div class="stat"><b>'+o.length+'</b><span>أمر شراء</span></div><div class="stat"><b>'+done+' / '+it.length+'</b><span>بنود مورَّدة</span></div><div class="stat"><b>'+o.filter(p=>p.invoice_status!=='مدفوعة').length+'</b><span>فواتير غير مسددة</span></div><div class="stat"><b>'+money(total)+'</b><span>إجمالي الأوامر (ر.س)</span></div></div>'
-   +'<div class="tw"><table><thead><tr><th>رقم الأمر</th><th>التاريخ</th><th>الأجهزة</th><th>المبلغ</th><th>التوريد</th><th>الفاتورة</th></tr></thead><tbody>'
+   +'<div class="tw"><table><thead><tr><th>رقم الأمر</th><th>التاريخ</th><th>الأجهزة</th><th>المبلغ</th><th>التوريد</th><th>المرحلة</th></tr></thead><tbody>'
    +(o.length?o.map(p=>{const pi=items.filter(i=>i.po_id===p.id),d=pi.filter(i=>i.status==='تم التوريد').length
-     return '<tr class="click" data-p="'+p.id+'"><td><b dir="ltr">'+esc(p.po_no)+'</b></td><td>'+esc(p.po_date||'—')+'</td><td>'+devs(p.id)+'</td><td>'+money(p.amount)+'</td><td>'+d+' / '+pi.length+'<div class="bar"><i style="width:'+(pi.length?d/pi.length*100:0)+'%"></i></div></td><td><span class="badge '+invCls(p.invoice_status)+'">'+esc(p.invoice_status)+'</span></td></tr>'}).join(''):'<tr><td colspan="6" class="empty">لا توجد أوامر شراء لهذا العميل بعد.</td></tr>')+'</tbody></table></div>'
+     return '<tr class="click" data-p="'+p.id+'"><td><b dir="ltr">'+esc(p.po_no)+'</b></td><td>'+esc(p.po_date||'—')+'</td><td>'+devs(p.id)+'</td><td>'+money(p.amount)+'</td><td>'+d+' / '+pi.length+'<div class="bar"><i style="width:'+(pi.length?d/pi.length*100:0)+'%"></i></div></td><td>'+stageBadge(p)+'</td></tr>'}).join(''):'<tr><td colspan="6" class="empty">لا توجد أوامر شراء لهذا العميل بعد.</td></tr>')+'</tbody></table></div>'
   $('#ed').onclick=()=>custForm(c);$('#addP').onclick=()=>poForm(c)
   $('#dl').onclick=async()=>{if(!confirm('حذف العميل «'+c.name+'» مع كل أوامر الشراء والبنود؟ لا يمكن التراجع.'))return;const {error}=await sb.from('po_customers').delete().eq('id',id);if(error)return toast(error.message);toast('تم الحذف');go('')}}
 async function poForm(c,p){
@@ -71,8 +75,9 @@ async function orderPage(id){
   const aname=a=>a?(a.name_ar||'')+(a.asset_no?' · '+a.asset_no:''):'—'
   $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / <a href="#c='+c.id+'" style="color:inherit">'+esc(c.name)+'</a> / أمر شراء</div><h1>أمر شراء <span dir="ltr">'+esc(o.po_no)+'</span></h1></div><span class="spacer"></span><button id="ed">تعديل</button><button id="dl" class="danger">حذف</button></div>'
    +'<div class="stats"><div class="stat"><b>'+esc(o.po_date||'—')+'</b><span>تاريخ الأمر</span></div><div class="stat"><b>'+money(o.amount)+'</b><span>المبلغ (ر.س)</span></div><div class="stat"><b>'+done+' / '+I.length+'</b><span>بنود مورَّدة'+(I.length&&done===I.length?' · مكتمل':'')+'</span></div>'
-   +'<div class="stat"><span>حالة الفاتورة بالمجمل</span><select id="inv">'+INV.map(s=>'<option '+(o.invoice_status===s?'selected':'')+'>'+s+'</option>').join('')+'</select><input id="invno" dir="ltr" placeholder="رقم الفاتورة" value="'+esc(o.invoice_no)+'" style="margin-top:6px;min-height:34px"></div></div>'
+   +'<div class="stat"><span>رقم الفاتورة</span><input id="invno" dir="ltr" placeholder="رقم الفاتورة" value="'+esc(o.invoice_no)+'" style="margin-top:6px;min-height:34px"></div></div></div>'
    +(o.notes?'<p class="hint">'+esc(o.notes)+'</p>':'')
+   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=stepDate(o,k),done=k==='issued'||!!o[k],cur=stage(o)===n+1,nxt=n===stage(o)&&n<5;return '<div class="step '+(done?'done':nxt?'next':'')+'"><div class="dot">'+(done?'✓':n+1)+'</div><b>'+l+'</b><small>'+(done?esc(String(d).slice(0,10)):'')+'</small>'+(nxt?'<button class="primary" data-step="'+k+'">تم</button>':'')+(done&&k!=='issued'&&cur?'<button data-undo="'+k+'" class="danger">تراجع</button>':'')+'</div>'}).join('')+'</div>'
    +'<div class="sec"><h2>الأصول / الأجهزة المرتبطة</h2><span class="spacer"></span><button id="addA">+ ربط أصل</button></div><div class="chips" id="assets">'
    +(A.length?A.map(a=>'<div class="achip"><b>'+esc(aname(a.assets))+'</b><select data-dev="'+a.asset_id+'">'+DEV.map(s=>'<option '+(a.device_status===s?'selected':'')+'>'+s+'</option>').join('')+'</select><button data-unlink="'+a.asset_id+'" class="danger" title="فك الربط" style="padding:2px 9px;min-height:30px">×</button></div>').join(''):'<p class="hint">لم يُربط أي أصل بعد.'+(c.client_id?'':' اربط العميل بعميل في الصيانة الوقائية من «تعديل» لاختيار أصوله.')+'</p>')+'</div>'
    +'<div class="sec"><h2>البنود</h2><span class="spacer"></span><button class="primary" id="addI">+ بند</button></div><div class="tw"><table><thead><tr><th>#</th><th>البند</th><th>الكود المسحوب</th><th>الكمية</th><th>المورَّد</th><th>مدة التوريد</th><th>الحالة</th><th>الأصل</th><th></th></tr></thead><tbody>'
@@ -80,7 +85,6 @@ async function orderPage(id){
      +'<td><div class="rowacts">'+(i.status!=='تم التوريد'?'<button data-ok="'+i.id+'" class="primary" style="padding:2px 10px">تم التوريد</button>':'')+'<button data-ei="'+i.id+'">تعديل</button><button data-di="'+i.id+'" class="danger">حذف</button></div></td></tr>'}).join(''):'<tr><td colspan="9" class="empty">لا توجد بنود. أضف البنود المطلوبة في هذا الأمر.</td></tr>')+'</tbody></table></div>'
   $('#ed').onclick=()=>poForm(c,o)
   $('#dl').onclick=async()=>{if(!confirm('حذف أمر الشراء وبنوده؟'))return;const {error}=await sb.from('purchase_orders').delete().eq('id',id);if(error)return toast(error.message);toast('تم الحذف');go('c='+c.id)}
-  $('#inv').onchange=async e=>{const {error}=await sb.from('purchase_orders').update({invoice_status:e.target.value}).eq('id',id);toast(error?error.message:'تم تحديث حالة الفاتورة')}
   $('#invno').onchange=async e=>{const {error}=await sb.from('purchase_orders').update({invoice_no:e.target.value.trim()||null}).eq('id',id);toast(error?error.message:'تم حفظ رقم الفاتورة')}
   $('#addI').onclick=()=>itemForm(o,A)
   $('#addA').onclick=()=>linkForm(o,c,A)
@@ -88,6 +92,9 @@ async function orderPage(id){
   $('#app').onclick=async e=>{const t=e.target,d=t.dataset
     try{
     if(d.unlink){await sb.from('po_items').update({asset_id:null}).eq('po_id',id).eq('asset_id',d.unlink);const {error}=await sb.from('po_assets').delete().eq('po_id',id).eq('asset_id',d.unlink);if(error)throw error;orderPage(id)}
+    if(d.step||d.undo){const k=d.step||d.undo,v={};v[k]=d.step?new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'}):null
+      const nx={...o,...v};v.invoice_status=nx.paid_at?'مدفوعة':nx.invoiced_at?'صدرت':'لم تصدر'
+      const {error}=await sb.from('purchase_orders').update(v).eq('id',id);if(error)throw error;orderPage(id)}
     if(d.ok){const i=I.find(x=>x.id===d.ok),{error}=await sb.from('po_items').update({supplied_qty:i.qty,status:'تم التوريد'}).eq('id',i.id);if(error)throw error;orderPage(id)}
     if(d.ei)itemForm(o,A,I.find(x=>x.id===d.ei))
     if(d.di&&confirm('حذف البند؟')){const {error}=await sb.from('po_items').delete().eq('id',d.di);if(error)throw error;orderPage(id)}
