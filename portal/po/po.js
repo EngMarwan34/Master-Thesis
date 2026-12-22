@@ -7,10 +7,10 @@ const INV=['لم تصدر','صدرت','مدفوعة جزئيًا','مدفوعة'
 const invCls=s=>s==='مدفوعة'?'b-ok':s==='لم تصدر'?'b-bad':'b-warn',itCls=s=>s==='تم التوريد'?'b-ok':s==='توريد جزئي'?'b-warn':'b-mute'
 const devCls=s=>s==='تم الإصلاح'?'b-ok':s==='متوقف'?'b-bad':s==='قيد التنفيذ'?'b-info':'b-mute'
 const money=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
-const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
+const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['arrived_at','وصلت القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
 const stepDate=(p,k)=>k==='issued'?(p.po_date||p.created_at||'مُصدر'):p[k]
-const stage=p=>{let n=1;for(let i=1;i<5;i++)if(p[STEPS[i][0]])n=i+1;else break;return n}
-const stageBadge=p=>{const n=stage(p);return '<span class="badge '+(n===5?'b-ok':n===1?'b-mute':'b-info')+'">'+(n===5?'✓ ':'')+STEPS[n-1][1]+'</span>'}
+const stage=p=>{let n=1;for(let i=1;i<STEPS.length;i++)if(p[STEPS[i][0]])n=i+1;else break;return n}
+const stageBadge=p=>{const n=stage(p);return '<span class="badge '+(n===STEPS.length?'b-ok':n===1?'b-mute':'b-info')+'">'+(n===STEPS.length?'✓ ':'')+STEPS[n-1][1]+'</span>'}
 const num=v=>v===''||v==null?0:Number(v)
 const stOf=(q,s)=>s>=q&&q>0?'تم التوريد':s>0?'توريد جزئي':'لم يتم التوريد'
 let customers=[],pos=[],items=[],poAssets=[],q=''
@@ -21,7 +21,7 @@ async function guard(p){const r=await p;if(r.error){if(/permission|policy|denied
 function dlg(html,onsubmit){$('#dform').innerHTML=html+'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">حفظ</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const b=$('#sv');b.disabled=true;try{await onsubmit(new FormData($('#dform')));$('#dlg').close();toast('تم الحفظ')}catch(err){toast('تعذر: '+(err.message||err))}finally{b.disabled=false}}}
-async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,installed_at,invoiced_at,paid_at').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
+async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
 async function render(){
   try{await loadAll()}catch(e){return}
   const r=route()
@@ -77,7 +77,8 @@ async function orderPage(id){
    +'<div class="stats"><div class="stat"><b>'+esc(o.po_date||'—')+'</b><span>تاريخ الأمر</span></div><div class="stat"><b>'+money(o.amount)+'</b><span>المبلغ (ر.س)</span></div><div class="stat"><b>'+done+' / '+I.length+'</b><span>بنود مورَّدة'+(I.length&&done===I.length?' · مكتمل':'')+'</span></div>'
    +'<div class="stat"><span>رقم الفاتورة</span><input id="invno" dir="ltr" placeholder="رقم الفاتورة" value="'+esc(o.invoice_no)+'" style="margin-top:6px;min-height:34px"></div></div></div>'
    +(o.notes?'<p class="hint">'+esc(o.notes)+'</p>':'')
-   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=stepDate(o,k),done=k==='issued'||!!o[k],cur=stage(o)===n+1,nxt=n===stage(o)&&n<5;return '<div class="step '+(done?'done':nxt?'next':'')+'"><div class="dot">'+(done?'✓':n+1)+'</div><b>'+l+'</b><small>'+(done?esc(String(d).slice(0,10)):'')+'</small>'+(nxt?'<button class="primary" data-step="'+k+'">تم</button>':'')+(done&&k!=='issued'&&cur?'<button data-undo="'+k+'" class="danger">تراجع</button>':'')+'</div>'}).join('')+'</div>'
+   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=stepDate(o,k),done=k==='issued'||!!o[k],cur=stage(o)===n+1,nxt=n===stage(o)&&n<STEPS.length,eta=k==='ordered_at'&&o.eta_days&&o.ordered_at?addDays(o.ordered_at,o.eta_days):null,late=eta&&!o.arrived_at&&eta<today();return '<div class="step '+(done?'done':nxt?'next':'')+'"><div class="dot">'+(done?'✓':n+1)+'</div><b>'+l+'</b><small>'+(done?esc(String(d).slice(0,10)):'')+'</small>'+(eta?'<small style="'+(late?'color:var(--bad);font-weight:700':'')+'">متوقع الوصول '+eta+' ('+o.eta_days+' يوم)'+(late?' · متأخر':'')+'</small>':'')+(nxt?'<button class="primary" data-step="'+k+'">'+(k==='ordered_at'?'تم الطلب':k==='arrived_at'?'وصول القطع':'تم')+'</button>':'')+(done&&k!=='issued'&&cur?'<button data-undo="'+k+'" class="danger">تراجع</button>':'')+'</div>'}).join('')+'</div>'
+   +'<div class="sec"><h2>المرفقات</h2></div><div class="grid2">'+fileCard(o,'po','صورة أمر الشراء')+fileCard(o,'invoice','صورة الفاتورة')+'</div>'
    +'<div class="sec"><h2>الأصول / الأجهزة المرتبطة</h2><span class="spacer"></span><button id="addA">+ ربط أصل</button></div><div class="chips" id="assets">'
    +(A.length?A.map(a=>'<div class="achip"><b>'+esc(aname(a.assets))+'</b><select data-dev="'+a.asset_id+'">'+DEV.map(s=>'<option '+(a.device_status===s?'selected':'')+'>'+s+'</option>').join('')+'</select><button data-unlink="'+a.asset_id+'" class="danger" title="فك الربط" style="padding:2px 9px;min-height:30px">×</button></div>').join(''):'<p class="hint">لم يُربط أي أصل بعد.'+(c.client_id?'':' اربط العميل بعميل في الصيانة الوقائية من «تعديل» لاختيار أصوله.')+'</p>')+'</div>'
    +'<div class="sec"><h2>البنود</h2><span class="spacer"></span><button class="primary" id="addI">+ بند</button></div><div class="tw"><table><thead><tr><th>#</th><th>البند</th><th>الكود المسحوب</th><th>الكمية</th><th>المورَّد</th><th>مدة التوريد</th><th>الحالة</th><th>الأصل</th><th></th></tr></thead><tbody>'
@@ -92,15 +93,33 @@ async function orderPage(id){
   $('#app').onclick=async e=>{const t=e.target,d=t.dataset
     try{
     if(d.unlink){await sb.from('po_items').update({asset_id:null}).eq('po_id',id).eq('asset_id',d.unlink);const {error}=await sb.from('po_assets').delete().eq('po_id',id).eq('asset_id',d.unlink);if(error)throw error;orderPage(id)}
-    if(d.step||d.undo){const k=d.step||d.undo,v={};v[k]=d.step?new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'}):null
+    if(d.step==='ordered_at'){return etaForm(o)}
+    if(d.step||d.undo){const k=d.step||d.undo,v={};v[k]=d.step?today():null;if(k==='ordered_at')v.eta_days=null
       const nx={...o,...v};v.invoice_status=nx.paid_at?'مدفوعة':nx.invoiced_at?'صدرت':'لم تصدر'
       const {error}=await sb.from('purchase_orders').update(v).eq('id',id);if(error)throw error;orderPage(id)}
+    if(d.fup)pickFile(d.fup,o)
+    if(d.fopen){const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(o[d.fopen+'_file_path'],120);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}
+    if(d.fdel&&confirm('حذف المرفق؟')){await sb.storage.from(BUCKET).remove([o[d.fdel+'_file_path']]);const v={};v[d.fdel+'_file_path']=null;v[d.fdel+'_file_name']=null;const {error}=await sb.from('purchase_orders').update(v).eq('id',id);if(error)throw error;orderPage(id)}
     if(d.ok){const i=I.find(x=>x.id===d.ok),{error}=await sb.from('po_items').update({supplied_qty:i.qty,status:'تم التوريد'}).eq('id',i.id);if(error)throw error;orderPage(id)}
     if(d.ei)itemForm(o,A,I.find(x=>x.id===d.ei))
     if(d.di&&confirm('حذف البند؟')){const {error}=await sb.from('po_items').delete().eq('id',d.di);if(error)throw error;orderPage(id)}
     }catch(err){toast('تعذر: '+(err.message||err))}}}
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})
 const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
 function lead(o,i){if(i.lead_time_days==null)return '—';let t=i.lead_time_days+' يوم';if(o.po_date){const e=addDays(o.po_date,i.lead_time_days),late=i.status!=='تم التوريد'&&e<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});t+='<div class="hint" style="'+(late?'color:var(--bad);font-weight:700':'')+'">حتى '+e+(late?' · متأخر':'')+'</div>'}return t}
+function etaForm(o){
+  dlg('<h2>تم طلب القطع</h2><div class="f"><label>المدة المتوقعة لوصول القطع (بالأيام)<select name="eta">'+Array.from({length:90},(_,k)=>'<option value="'+(k+1)+'">'+(k+1)+' يوم</option>').join('')+'</select></label></div>',
+  async f=>{const {error}=await sb.from('purchase_orders').update({ordered_at:today(),eta_days:Number(f.get('eta'))}).eq('id',o.id);if(error)throw error;await orderPage(o.id)})}
+const BUCKET='po-files'
+function fileCard(o,kind,label){const p=o[kind+'_file_path'],n=o[kind+'_file_name']
+  return '<div class="card" style="margin:0"><b>'+label+'</b>'+(p?'<div class="hint" style="margin:6px 0;word-break:break-all">'+esc(n)+'</div><div class="rowacts"><button class="primary" data-fopen="'+kind+'">عرض</button><button data-fup="'+kind+'">استبدال</button><button class="danger" data-fdel="'+kind+'">حذف</button></div>':'<div class="hint" style="margin:6px 0">لا يوجد مرفق.</div><button data-fup="'+kind+'" class="primary">رفع صورة / PDF</button>')+'</div>'}
+function pickFile(kind,o){const inp=document.createElement('input');inp.type='file';inp.accept='image/*,.pdf';inp.onchange=async()=>{const f=inp.files[0];if(!f)return
+    if(f.size>26214400)return toast('الملف أكبر من 25 ميغابايت')
+    try{const ext=(f.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||'bin',path=o.id+'/'+kind+'-'+Date.now()+'.'+ext.toLowerCase()
+      const {error:ue}=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type||undefined});if(ue)throw ue
+      const old=o[kind+'_file_path'],v={};v[kind+'_file_path']=path;v[kind+'_file_name']=f.name
+      const {error}=await sb.from('purchase_orders').update(v).eq('id',o.id);if(error){await sb.storage.from(BUCKET).remove([path]);throw error}
+      if(old)await sb.storage.from(BUCKET).remove([old]);toast('تم الرفع');orderPage(o.id)}catch(err){toast('تعذر الرفع: '+(err.message||err))}};inp.click()}
 function itemForm(o,A,i){
   dlg('<h2>'+(i?'تعديل البند':'بند جديد')+'</h2><div class="f"><label>وصف البند<input name="description" required value="'+esc(i?.description)+'"></label><label>الكود المسحوب<input name="code" dir="ltr" value="'+esc(i?.code)+'" placeholder="كود الصنف المسحوب من المستودع"></label>'
    +'<div class="two"><label>الكمية المطلوبة<input name="qty" type="number" min="0" step="any" value="'+esc(i?.qty??1)+'"></label><label>الكمية المورَّدة<input name="supplied_qty" type="number" min="0" step="any" value="'+esc(i?.supplied_qty??0)+'"></label></div><label>مدة التوريد (بالأيام من تاريخ الأمر)<input name="lead_time_days" type="number" min="0" step="1" value="'+esc(i?.lead_time_days)+'"></label>'
