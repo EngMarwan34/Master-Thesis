@@ -21,7 +21,7 @@ html, n2 = re.subn(r'const SUPABASE_ANON_KEY = "[^"]*";', 'const SUPABASE_ANON_K
 if (n1, n2) != (1, 1):
     sys.exit("تعذّر العثور على ثابتي الاتصال في ppm-system/index.html")
 html, n3 = re.subn(r'<script src="https://cdn\.jsdelivr\.net/npm/@supabase/supabase-js[^"]*"></script>',
-                   '<script src="../config.js"></script>\n<script src="../lib/supabase.js"></script>', html, count=1)
+                   '<script src="../config.js"></script>\n<script src="../lib/supabase.js"></script>\n<script src="../lib/number-flow.min.js"></script><script src="../lib/nums.js"></script><script src="../lib/tbl.js"></script>', html, count=1)
 if n3 != 1:
     sys.exit("لم أجد وسم supabase-js في ppm-system/index.html")
 idx.write_text(html, encoding="utf-8")

@@ -63,12 +63,14 @@ function recoveryScreen(){
     location.hash='#/';location.reload()}
 }
 function route(){
-  const id=(location.hash.match(/^#\/(\w+)/)||[])[1]||'',m=mine().find(x=>x.id===id&&!x.soon)
+  const hm=location.hash.match(/^#\/(\w+)(?:\/(.+))?/)||[],id=hm[1]||'',rest=hm[2]||'',m=mine().find(x=>x.id===id&&!x.soon)
+  const sub=rest?(id==='ppm'?'#/'+rest:'#'+rest.replace('/','=')):''
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.dataset.id===(m?id:'')));$('nav').classList.remove('open')
   if(!m){$('frame').hidden=true;$('frame').dataset.id='';$('frame').removeAttribute('src');$('bar').hidden=true;$('home').hidden=false;document.title='المحتسب | البوابة الموحدة';return home()}
   $('home').hidden=true;$('frame').hidden=false;document.title='المحتسب | '+m.title
   if($('frame').dataset.id!==m.id){$('frame').dataset.id=m.id;$('bar').hidden=false;$('frame').onload=()=>$('bar').hidden=true
-    if(m.custom){$('frame').removeAttribute('src');$('frame').srcdoc=pageDoc(m)}else{$('frame').removeAttribute('srcdoc');$('frame').src=m.src}}
+    if(m.custom){$('frame').removeAttribute('src');$('frame').srcdoc=pageDoc(m)}else{$('frame').removeAttribute('srcdoc');$('frame').src=m.src+sub}}
+  else if(sub){try{$('frame').contentWindow.location.hash=sub}catch(e){}}
 }
 function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false});return h<12?'صباح الخير':h<18?'مساء الخير':'مساء النور'}
 async function home(){
@@ -96,6 +98,7 @@ $('forgot').onclick=async e=>{e.preventDefault();const email=$('email').value.tr
   if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})
   toast(error?'تعذر الإرسال: '+error.message:'أُرسل رابط الاستعادة إلى بريدك — تفقّد الوارد أو الرسائل غير المرغوبة')}
 $('logout').onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()}
+$('search').onclick=()=>window.openPalette&&window.openPalette()
 $('menu').onclick=()=>$('nav').classList.toggle('open')
 $('theme').onclick=()=>{const d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('portal-theme',n)}catch(e){}
   try{$('frame').contentWindow.postMessage({portalTheme:n},location.origin)}catch(e){}}

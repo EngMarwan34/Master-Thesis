@@ -21,23 +21,72 @@ async function guard(p){const r=await p;if(r.error){if(/permission|policy|denied
 function dlg(html,onsubmit){$('#dform').innerHTML=html+'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">حفظ</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const b=$('#sv');b.disabled=true;try{await onsubmit(new FormData($('#dform')));$('#dlg').close();toast('تم الحفظ')}catch(err){toast('تعذر: '+(err.message||err))}finally{b.disabled=false}}}
-async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
+async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status,lead_time_days,qty,description')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
 async function render(){
   try{await loadAll()}catch(e){return}
   const r=route()
   if(r.k==='p'&&pos.find(x=>x.id===r.id))return orderPage(r.id)
   if(r.k==='c'&&customers.find(x=>x.id===r.id))return customerPage(r.id)
   home()}
+
+/* ---------- لوحة التتبع ---------- */
+let stg=0,otab=null
+const dd=d=>Math.floor((Date.parse(today()+'T00:00:00Z')-Date.parse(d+'T00:00:00Z'))/864e5)
+const etaOf=p=>p.ordered_at&&p.eta_days?addDays(p.ordered_at,p.eta_days):null
+const cname=id=>(customers.find(c=>c.id===id)||{}).name||''
+function alertsList(){
+  const a=[]
+  pos.forEach(p=>{if(p.paid_at)return
+    const e=etaOf(p),st=stage(p)
+    if(e&&!p.arrived_at&&e<today())a.push({sev:3,d:dd(e),p,t:'تأخر وصول القطع '+dd(e)+' يوم',ic:'⏰'})
+    else if(!e||p.arrived_at){const late=items.filter(i=>i.po_id===p.id&&i.status!=='تم التوريد'&&i.lead_time_days!=null&&p.po_date&&addDays(p.po_date,i.lead_time_days)<today())
+      if(late.length&&st<5)a.push({sev:2,d:dd(addDays(p.po_date,Math.min(...late.map(i=>i.lead_time_days)))),p,t:late.length+' بند تجاوز مدة التوريد',ic:'📦'})}
+    if(p.installed_at&&!p.invoiced_at&&dd(p.installed_at)>=7)a.push({sev:2,d:dd(p.installed_at),p,t:'تم التركيب منذ '+dd(p.installed_at)+' يوم ولم تصدر الفاتورة',ic:'🧾'})
+    if(p.invoiced_at&&dd(p.invoiced_at)>=30)a.push({sev:dd(p.invoiced_at)>=60?3:2,d:dd(p.invoiced_at),p,t:'فاتورة صدرت منذ '+dd(p.invoiced_at)+' يوم ولم تُسدَّد',ic:'💰'})
+    if(st===1&&p.po_date&&dd(p.po_date)>=14)a.push({sev:1,d:dd(p.po_date),p,t:'لم تُطلب القطع منذ '+dd(p.po_date)+' يوم من إصدار الأمر',ic:'⏳'})})
+  return a.sort((x,y)=>y.sev-x.sev||y.d-x.d)}
+function dashHTML(){
+  if(!pos.length)return '<div id="dash"></div>'
+  const open=pos.filter(p=>!p.paid_at),unpaid=open.reduce((s,p)=>s+num(p.amount),0),al=alertsList()
+  const waitInv=pos.filter(p=>p.installed_at&&!p.invoiced_at).length
+  const kp=[['أوامر مفتوحة',open.length,''],['قيمة غير مسددة (ر.س)',Math.round(unpaid),''],['تنبيهات تحتاج متابعة',al.length,al.length?'warn':''],['مركّبة بانتظار الفاتورة',waitInv,'']]
+  const cnt=STEPS.map((_,i)=>pos.filter(p=>stage(p)===i+1).length),mx=Math.max(1,...cnt)
+  const byC=customers.map(c=>({c,v:pos.filter(p=>p.customer_id===c.id&&!p.paid_at).reduce((s,p)=>s+num(p.amount),0),n:pos.filter(p=>p.customer_id===c.id&&!p.paid_at).length})).filter(x=>x.n).sort((a,b)=>b.v-a.v)
+  const mc=Math.max(1,...byC.map(x=>x.v))
+  return '<div id="dash"><div class="stats">'+kp.map(([l,v,c])=>'<div class="stat '+c+'"><b><number-flow data-v="'+v+'">'+v+'</number-flow></b><span>'+l+'</span></div>').join('')+'</div>'
+   +'<div class="dgrid"><div class="card"><h3>مراحل أوامر الشراء <small class="hint">اضغط مرحلة لتصفية القائمة</small></h3><div class="funnel">'
+   +STEPS.map(([k,l],i)=>'<button class="frow'+(stg===i+1?' on':'')+'" data-stg="'+(i+1)+'"><span>'+l+'</span><i style="width:'+Math.max(cnt[i]?6:0,cnt[i]/mx*100)+'%"></i><b>'+cnt[i]+'</b></button>').join('')+'</div></div>'
+   +'<div class="card"><h3>المبالغ غير المسددة حسب العميل</h3><div class="funnel">'+(byC.length?byC.map(x=>'<button class="frow" data-gc="'+x.c.id+'"><span>'+esc(x.c.name)+'</span><i style="width:'+Math.max(6,x.v/mc*100)+'%;background:var(--brand)"></i><b>'+money(x.v)+'</b></button>').join(''):'<p class="hint">لا توجد مبالغ معلّقة.</p>')+'</div></div></div>'
+   +'<div class="card"><h3>تنبيهات ذكية'+(al.length?' <span class="badge b-bad">'+al.length+'</span>':'')+'</h3>'+(al.length?'<div class="alerts">'+al.slice(0,8).map(x=>'<button class="alert s'+x.sev+'" data-gp="'+x.p.id+'"><span>'+x.ic+'</span><b>'+esc(cname(x.p.customer_id))+' · <span dir="ltr">'+esc(x.p.po_no)+'</span></b><small>'+x.t+'</small></button>').join('')+(al.length>8?'<p class="hint">و '+(al.length-8)+' تنبيهات أخرى…</p>':'')+'</div>':'<p class="hint">لا توجد تأخيرات الآن. كل الأوامر ضمن الجدول المتوقع ✓</p>')+'</div>'
+   +'<div class="sec"><h2>كل أوامر الشراء'+(stg?' · '+STEPS[stg-1][1]+' <button id="clr" style="padding:2px 12px;min-height:30px">إلغاء التصفية</button>':'')+'</h2></div><div id="otab"></div></div>'}
+function dashInit(){
+  if(!pos.length)return
+  const rows=pos.filter(p=>!stg||stage(p)===stg)
+  otab=SmartTable(document.getElementById('otab'),{rows,size:12,empty:'لا توجد أوامر في هذه المرحلة.',onRow:p=>go('p='+p.id),cols:[
+    {label:'العميل',val:p=>cname(p.customer_id)},
+    {label:'رقم الأمر',val:p=>p.po_no,html:p=>'<b dir="ltr">'+esc(p.po_no)+'</b>'},
+    {label:'التاريخ',val:p=>p.po_date||''},
+    {label:'المبلغ',val:p=>num(p.amount),html:p=>money(p.amount)},
+    {label:'المرحلة',val:p=>stage(p),html:p=>stageBadge(p)},
+    {label:'الوصول المتوقع',val:p=>etaOf(p)||'',html:p=>{const e=etaOf(p);if(!e)return '—';const late=!p.arrived_at&&e<today();return '<span style="'+(late?'color:var(--bad);font-weight:700':'')+'">'+e+(late?' · متأخر':'')+'</span>'}}]})
+  if(window.animNums){if(!dashInit.done)animNums(document.getElementById('dash'));else document.querySelectorAll('#dash number-flow[data-v]').forEach(e=>{if(e.update){e.locales='en';e.format={maximumFractionDigits:0};e.update(+e.dataset.v)}});dashInit.done=true}
+  const d=document.getElementById('dash')
+  d.onclick=e=>{const f=e.target.closest('[data-stg]'),c=e.target.closest('[data-gc]'),a=e.target.closest('[data-gp]')
+    if(f){stg=stg===+f.dataset.stg?0:+f.dataset.stg;redraw()}
+    if(c)go('c='+c.dataset.gc);if(a)go('p='+a.dataset.gp);if(e.target.id==='clr'){stg=0;redraw()}}}
+function redraw(){const d=document.getElementById('dash');const h=document.createElement('div');h.innerHTML=dashHTML();d.replaceWith(h.firstChild);dashInit.done=true;dashInit()}
 /* ---------- العملاء ---------- */
-function home(){
+function cgrid(){
   const m=s=>!q||s.toLowerCase().includes(q)
   const list=customers.filter(c=>m([c.name,c.contact,c.phone].join(' ')))
-  $('#app').innerHTML='<div class="heading"><h1>أوامر الشراء</h1><span class="spacer"></span><button class="primary" id="addC">+ عميل كريدت</button></div>'
-   +'<div class="tools"><input id="q" type="search" placeholder="ابحث باسم العميل…" value="'+esc(q)+'"></div>'
-   +'<div class="grid">'+(list.length?list.map(c=>{const o=pos.filter(p=>p.customer_id===c.id),ids=new Set(o.map(p=>p.id)),it=items.filter(i=>ids.has(i.po_id)),pend=it.filter(i=>i.status!=='تم التوريد').length,unp=o.filter(p=>p.invoice_status!=='مدفوعة').length
+  return '<div class="grid">'+(list.length?list.map(c=>{const o=pos.filter(p=>p.customer_id===c.id),ids=new Set(o.map(p=>p.id)),it=items.filter(i=>ids.has(i.po_id)),pend=it.filter(i=>i.status!=='تم التوريد').length,unp=o.filter(p=>p.invoice_status!=='مدفوعة').length
     return '<div class="doc" style="cursor:pointer" data-c="'+c.id+'"><div class="top"><div class="ico">'+esc(c.name.trim().slice(0,1))+'</div><div style="min-width:0"><h3>'+esc(c.name)+'</h3><small>'+esc([c.contact,c.phone].filter(Boolean).join(' · '))+'</small></div></div>'
      +'<div><span class="badge b-info">'+o.length+' أمر شراء</span> <span class="badge '+(pend?'b-warn':'b-ok')+'">'+pend+' بند غير مورَّد</span> <span class="badge '+(unp?'b-warn':'b-ok')+'">'+unp+' فاتورة غير مسددة</span></div></div>'}).join(''):'<p class="empty">'+(customers.length?'لا نتائج مطابقة.':'لا يوجد عملاء كريدت بعد. اضغط «+ عميل كريدت».')+'</p>')+'</div>'
-  $('#addC').onclick=()=>custForm();$('#q').oninput=e=>{q=e.target.value.trim().toLowerCase();home();$('#q').focus();$('#q').setSelectionRange(99,99)}}
+}
+function home(){
+  $('#app').innerHTML='<div class="heading"><h1>أوامر الشراء</h1><span class="spacer"></span><button class="primary" id="addC">+ عميل كريدت</button></div>'+dashHTML()+'<div class="sec"><h2>عملاء الكريدت</h2></div><div class="tools"><input id="q" type="search" placeholder="ابحث باسم العميل…" value="'+esc(q)+'"></div><div id="cg">'+cgrid()+'</div>'
+  dashInit.done=false;dashInit()
+  $('#addC').onclick=()=>custForm();$('#q').oninput=e=>{q=e.target.value.trim().toLowerCase();$('#cg').innerHTML=cgrid()}}
 async function custForm(c){
   const {data:cl}=await sb.from('clients').select('id,name_ar').order('name_ar')
   dlg('<h2>'+(c?'تعديل العميل':'عميل كريدت جديد')+'</h2><div class="f"><label>اسم العميل<input name="name" required value="'+esc(c?.name)+'"></label><div class="two"><label>المسؤول / جهة الاتصال<input name="contact" value="'+esc(c?.contact)+'"></label><label>الجوال<input name="phone" dir="ltr" value="'+esc(c?.phone)+'"></label></div>'

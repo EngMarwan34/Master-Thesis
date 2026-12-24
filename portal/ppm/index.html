@@ -6,6 +6,7 @@
 <title>الصيانة الوقائية — المحتسب</title>
 <script src="../config.js"></script>
 <script src="../lib/supabase.js"></script>
+<script src="../lib/number-flow.min.js"></script><script src="../lib/nums.js"></script><script src="../lib/tbl.js"></script>
 <style>
 :root{
   --brand:#0F5DA3; --brand-deep:#0A3F73; --brand-soft:#E7F0F8;
@@ -286,6 +287,7 @@ function shell(title, html, bar=""){
     ${preferences.support_phone?`<div class=\"sidebar-note\"><a href="tel:${esc(preferences.support_phone)}">${esc(preferences.support_phone)}</a></div>`:''}<div class="account"><span class="avatar">${esc(me.full_name?.slice(0,1)||'م')}</span><span class="account-details" data-user-content><strong>${esc(me.full_name)}</strong><small>${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</small></span><button class="icon-button" onclick="logout()" aria-label="${tr('تسجيل الخروج','Sign out')}">${icon('logout')}</button></div></aside>
     <main class="main-content" id="mainContent" tabindex="-1"><header class="workspace-header noprint"><button id="sidebarToggle" class="icon-button sidebar-toggle" aria-controls="workspaceSidebar" aria-expanded="true" aria-label="${tr('طي القائمة أو توسيعها','Collapse or expand navigation')}" onclick="toggleSidebar()">${icon('menu')}</button><div><span class="eyebrow">${esc(preferences.display_name)} / ${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</span><h1>${esc(title)}</h1></div><span class="today">${icon('calendar')}${fmt(new Date())}</span></header><div class="wrap">${html}</div>${bar?`<div class="bar noprint"><div class="inner">${bar}</div></div>`:''}</main></div>`;
   workspaceEnhance();
+  if(window.animNums)animNums(app);
 }
 const back = h => `<button class="btn quiet sm" onclick="location.hash='${h}'">رجوع</button>`;
 
@@ -368,9 +370,9 @@ async function homePage(){
     const due = scheduled.filter(x=>!x.visits?.length && !x.completed_externally_on && x.due_date < todayISO());
 
     body += `<div class="kpi">
-      <div class="b"><span class="metric-icon">${icon("check")}</span><div class="n">${pending.length}</div><div class="muted">زيارة بانتظار اعتمادك</div></div>
-      <a class="b" href="#/faults"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${faultCount??"—"}</div><div class="muted">جهاز يحتاج تدخّلًا</div></a>
-      <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n">${due.length}</div><div class="muted">زيارة متأخرة لم تبدأ</div></a>
+      <div class="b"><span class="metric-icon">${icon("check")}</span><div class="n"><number-flow data-v="${pending.length}">${pending.length}</number-flow></div><div class="muted">زيارة بانتظار اعتمادك</div></div>
+      <a class="b" href="#/faults"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${faultCount==null?"—":`<number-flow data-v="${faultCount}">${faultCount}</number-flow>`}</div><div class="muted">جهاز يحتاج تدخّلًا</div></a>
+      <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n"><number-flow data-v="${due.length}">${due.length}</number-flow></div><div class="muted">زيارة متأخرة لم تبدأ</div></a>
     </div><div style="height:14px"></div>`;
     body += dashCharts(scheduled,recentVisits)+techKpiPreview();
 
@@ -438,16 +440,19 @@ async function faultsPage(){
   let body = "";
     body += `<div class="card"><div class="spread"><h3>أعطال مفتوحة · أحدث حالة لكل جهاز</h3>
         <div class="row"><button class="btn quiet sm" onclick="showResolutionHistory()">سجل الإغلاق</button><button class="btn quiet sm" onclick="exportParts()">تصدير Excel</button></div></div>
-      ${parts.length?`<div style="overflow:auto"><table class="fault-table"><thead><tr>
-        <th>العميل</th><th>الجهاز</th><th>رقم الأصل</th><th>الحالة</th><th>القطع المطلوبة</th><th>المتابعة</th></tr></thead>
-        <tbody>${parts.map(p=>`<tr>
-          <td data-label="العميل">${esc(p.visits?.clients?.name_ar||"")}</td><td data-label="الجهاز">${esc(p.assets?.name_ar||"")}</td>
-          <td data-label="رقم الأصل">${esc(p.assets?.asset_no||"")}</td>
-          <td data-label="الحالة"><span class="dot ${stateOf(p.condition)?.c}"></span> ${esc(p.condition)}</td>
-          <td data-label="القطع المطلوبة">${esc(p.parts_needed_text||"—")}</td><td><button class="btn quiet sm" onclick="resolveFault('${p.id}')">إغلاق العطل</button></td></tr>`).join("")}</tbody></table></div>`
+      ${parts.length?`<div id="faultTbl"></div>`
         : `<p class="empty">لا توجد أعطال مفتوحة. كل شيء جاهز للزيارة التالية.</p>`}</div>`;
   window._parts = parts;
   shell("الأعطال المفتوحة", body);
+  const ft=document.getElementById("faultTbl");
+  if(ft&&window.SmartTable)SmartTable(ft,{rows:parts,size:25,tableClass:"fault-table",cols:[
+    {label:"العميل",val:p=>p.visits?.clients?.name_ar||""},
+    {label:"الجهاز",val:p=>p.assets?.name_ar||""},
+    {label:"رقم الأصل",val:p=>p.assets?.asset_no||""},
+    {label:"الحالة",val:p=>p.condition||"",html:p=>`<span class="dot ${stateOf(p.condition)?.c}"></span> ${esc(p.condition)}`},
+    {label:"القطع المطلوبة",val:p=>p.parts_needed_text||"",html:p=>esc(p.parts_needed_text||"—")},
+    {label:"المتابعة",val:()=>"",html:p=>`<button class="btn quiet sm" onclick="resolveFault('${p.id}')">إغلاق العطل</button>`}]});
+  else if(ft)ft.innerHTML="<p class='empty'>تعذر تحميل الجدول.</p>";
 }
 
 async function clientHome(){
