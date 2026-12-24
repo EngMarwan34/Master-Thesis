@@ -73,6 +73,26 @@ async function renderLists(){
   $('#lists').innerHTML='<p class="hint">أسماء الفنيين التي تظهر في قائمة نموذج «بدل وجبة» لكل قسم — اسم في كل سطر.</p><div class="grid2">'+DEPTS.map(d=>'<div class="card"><b>'+d+'</b><textarea data-d="'+d+'" style="margin-top:8px;min-height:160px">'+esc((v[d]||[]).join('\n'))+'</textarea></div>').join('')+'</div><div class="acts"><button class="primary" id="saveLists">حفظ القوائم</button></div>'
   $('#saveLists').onclick=async()=>{const o={};document.querySelectorAll('#lists textarea').forEach(t=>o[t.dataset.d]=t.value.split('\n').map(x=>x.trim()).filter(Boolean))
     const {error}=await sb.from('portal_settings').upsert({key:'forms_names',value:o,updated_at:new Date().toISOString()});toast(error?'تعذر الحفظ':'تم الحفظ')}}
+
+async function mailApi(body){const {data:{session}}=await sb.auth.getSession()
+  const r=await fetch(PORTAL_CONFIG.url+'/functions/v1/po-digest',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token,apikey:PORTAL_CONFIG.key},body:JSON.stringify(body)})
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'فشل الطلب');return j}
+async function renderMail(){
+  let d;try{d=await mailApi({action:'get'})}catch(e){$('#mail').innerHTML='<div class="card">'+esc(e.message)+'</div>';return}
+  const s=d.settings
+  $('#mail').innerHTML='<p class="hint">إيميل أسبوعي (الأحد 8:00 صباحاً بتوقيت الرياض) بأوامر الشراء المتأخرة. يُرسل من حساب Gmail أدناه عبر «كلمة مرور التطبيق». لا يُرسل شيء إذا لا توجد متأخرات.</p>'
+  +'<div class="card"><div class="f"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="m_on" '+(s.enabled?'checked':'')+' style="width:auto"> تفعيل الإرسال الأسبوعي</label>'
+  +'<div class="two"><label>إيميل Gmail المُرسِل<input id="m_user" dir="ltr" value="'+esc(s.gmail_user||'')+'" placeholder="name@gmail.com"></label><label>اسم المُرسِل<input id="m_name" value="'+esc(s.from_name||'')+'"></label></div>'
+  +'<label>كلمة مرور التطبيق (16 حرفاً) '+(d.has_password?'<span class="hint">— محفوظة، اتركها فارغة للإبقاء عليها</span>':'')+'<input id="m_pw" type="password" dir="ltr" autocomplete="new-password" placeholder="xxxx xxxx xxxx xxxx"></label>'
+  +'<label>المستلمون (إيميل في كل سطر)<textarea id="m_rec" dir="ltr" style="min-height:90px">'+esc((s.recipients||[]).join('\n'))+'</textarea></label>'
+  +'<div class="hint">آخر إرسال: '+(s.last_sent_at?new Date(s.last_sent_at).toLocaleString('ar-SA'):'—')+' · '+esc(s.last_result||'—')+'</div>'
+  +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="m_save">حفظ</button><button id="m_prev">معاينة</button><button id="m_test">إرسال تجربة لي (Gmail المُرسِل)</button><button id="m_now">أرسل الآن للمستلمين</button></div></div></div><div id="m_view"></div>'
+  const save=async()=>{await mailApi({action:'save',enabled:$('#m_on').checked,gmail_user:$('#m_user').value,from_name:$('#m_name').value,password:$('#m_pw').value,recipients:$('#m_rec').value.split(/[\n,;\s]+/).filter(Boolean)})}
+  const run=(id,fn)=>{$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{await fn()}catch(e){toast('تعذر: '+e.message,{type:'error'})}b.disabled=false}}
+  run('#m_save',async()=>{await save();toast('تم الحفظ');renderMail()})
+  run('#m_prev',async()=>{const r=await mailApi({action:'preview'});$('#m_view').innerHTML='<div class="card"><b>معاينة ('+r.count+' متأخر)</b><div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:12px">'+r.html+'</div></div>'})
+  run('#m_test',async()=>{await save();const r=await mailApi({action:'test'});toast('تم إرسال تجربة إلى '+r.to.join('، '))})
+  run('#m_now',async()=>{if(!confirm('إرسال الإيميل الآن إلى كل المستلمين؟'))return;await save();const r=await mailApi({action:'send_now'});toast('تم الإرسال إلى '+r.to.length+' مستلم');renderMail()})}
 async function refresh(){if(await load()){renderUsers();renderModules()}}
 document.addEventListener('click',async e=>{const t=e.target
   if(t.dataset.edit)userForm(users.find(u=>u.id===t.dataset.edit))
@@ -83,7 +103,7 @@ document.addEventListener('click',async e=>{const t=e.target
   if(t.dataset.delm&&confirm('حذف هذا القسم نهائياً؟ ستُزال صلاحيات الوصول إليه من الجميع.')){const {error}=await sb.from('portal_modules').delete().eq('id',t.dataset.delm);toast(error?'تعذر الحذف':'تم الحذف');await refresh()}
   if(t.dataset.savem){const c=t.closest('.card'),g=k=>c.querySelector('[data-k='+k+']'),p={title:g('title').value.trim(),description:g('description').value.trim(),sort:+g('sort').value||0,enabled:g('enabled').checked};if(g('url'))p.url=g('url').value.trim();if(g('content'))p.content=g('content').value
     const {error}=await sb.from('portal_modules').update(p).eq('id',t.dataset.savem);toast(error?'تعذر الحفظ':'تم الحفظ — حدّث الصفحة لرؤية التغيير')}
-  if(t.closest('#tabs')&&t.dataset.t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));['users','modules','brand','lists'].forEach(id=>$('#'+id).hidden=id!==t.dataset.t)
-    if(t.dataset.t==='brand')renderBrand();if(t.dataset.t==='lists')renderLists()}})
+  if(t.closest('#tabs')&&t.dataset.t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));['users','modules','brand','lists','mail'].forEach(id=>$('#'+id).hidden=id!==t.dataset.t)
+    if(t.dataset.t==='brand')renderBrand();if(t.dataset.t==='lists')renderLists();if(t.dataset.t==='mail')renderMail()}})
 $('#newUser').onclick=()=>userForm(null)
 refresh()
