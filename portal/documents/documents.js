@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s),sb=window.supabase.createClient(PORTAL_CONF
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme)document.documentElement.dataset.theme=e.data.portalTheme})
-const toast=m=>{const t=$('#toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4000)}
+const toast=(m,o)=>window.notify?notify(m,o):alert(m)
 const BUCKET='official-docs'
 const DEFAULT_CATS=['الرقم الضريبي','السجل التجاري','العنوان الوطني','الحساب البنكي الراجحي','الحساب البنكي السعودي الفرنسي','هويات الفنيين','استمارات السيارات','أخرى']
 let docs=[],cats=[],cat='',me=null
@@ -38,7 +38,7 @@ function form(d){
    +'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">'+(n?'رفع':'حفظ')+'</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   let file=null
-  if(n){const drop=$('#drop'),inp=$('#file');const pick=f=>{if(!f)return;if(f.size>26214400){toast('الملف أكبر من 25 ميغابايت');return}file=f;$('#fname').textContent=f.name;if(!$('#dform').elements.title.value)$('#dform').elements.title.value=f.name.replace(/\.[^.]+$/,'')}
+  if(n){const drop=$('#drop'),inp=$('#file');const pick=f=>{if(!f)return;if(f.size>26214400){toast('الملف أكبر من 25 ميغابايت',{type:'error'});return}file=f;$('#fname').textContent=f.name;if(!$('#dform').elements.title.value)$('#dform').elements.title.value=f.name.replace(/\.[^.]+$/,'')}
     drop.onclick=()=>inp.click();inp.onchange=()=>pick(inp.files[0]);drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');pick(e.dataTransfer.files[0])}}
   $('#dform').onsubmit=async e=>{e.preventDefault();const f=new FormData($('#dform')),btn=$('#sv');btn.disabled=true
     const meta={category:f.get('category'),title:f.get('title').trim(),doc_no:f.get('doc_no').trim()||null,expires_on:f.get('expires_on')||null,owner_name:f.get('owner_name').trim()||null,notes:f.get('notes').trim()||null}

@@ -21,7 +21,7 @@ const MODULES=[
  {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',sup:true,soon:true}]
 let allowed=[],brand={}
 let me=null
-const toast=m=>{const t=$('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4200)}
+const toast=(m,o)=>window.notify?notify(m,o):alert(m)
 const href=m=>m.kind==='link'&&/^https?:\/\//i.test(m.url||'')?m.url:'#/'+m.id
 const pageDoc=m=>'<!doctype html><meta charset=utf-8><body dir=rtl style="font:17px/1.9 Tahoma,Arial;padding:28px;max-width:820px;margin:auto;color:'+(document.documentElement.dataset.theme==='dark'?'#e8edf7':'#17243b')+';background:transparent"><h1>'+esc(m.title)+'</h1>'+esc(m.content||'').split(/\n\s*\n/).map(p=>'<p>'+p.replace(/\n/g,'<br>').replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target=_blank rel=noopener>$1</a>')+'</p>').join('')
 const mine=()=>MODULES.filter(m=>m.sup?(me.role==='supervisor'&&me.scope!=='limited'):allowed.includes(m.id))

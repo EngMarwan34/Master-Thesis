@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s),sb=window.supabase.createClient(PORTAL_CONF
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme)document.documentElement.dataset.theme=e.data.portalTheme})
-const toast=m=>{const t=$('#toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',4000)}
+const toast=(m,o)=>window.notify?notify(m,o):alert(m)
 const INV=['لم تصدر','صدرت','مدفوعة جزئيًا','مدفوعة'],DEV=['بانتظار التوريد','قيد التنفيذ','تم الإصلاح','متوقف']
 const invCls=s=>s==='مدفوعة'?'b-ok':s==='لم تصدر'?'b-bad':'b-warn',itCls=s=>s==='تم التوريد'?'b-ok':s==='توريد جزئي'?'b-warn':'b-mute'
 const devCls=s=>s==='تم الإصلاح'?'b-ok':s==='متوقف'?'b-bad':s==='قيد التنفيذ'?'b-info':'b-mute'
@@ -55,8 +55,8 @@ function dashHTML(){
   const mc=Math.max(1,...byC.map(x=>x.v))
   return '<div id="dash"><div class="stats">'+kp.map(([l,v,c])=>'<div class="stat '+c+'"><b><number-flow data-v="'+v+'">'+v+'</number-flow></b><span>'+l+'</span></div>').join('')+'</div>'
    +'<div class="dgrid"><div class="card"><h3>مراحل أوامر الشراء <small class="hint">اضغط مرحلة لتصفية القائمة</small></h3><div class="funnel">'
-   +STEPS.map(([k,l],i)=>'<button class="frow'+(stg===i+1?' on':'')+'" data-stg="'+(i+1)+'"><span>'+l+'</span><i style="width:'+Math.max(cnt[i]?6:0,cnt[i]/mx*100)+'%"></i><b>'+cnt[i]+'</b></button>').join('')+'</div></div>'
-   +'<div class="card"><h3>المبالغ غير المسددة حسب العميل</h3><div class="funnel">'+(byC.length?byC.map(x=>'<button class="frow" data-gc="'+x.c.id+'"><span>'+esc(x.c.name)+'</span><i style="width:'+Math.max(6,x.v/mc*100)+'%;background:var(--brand)"></i><b>'+money(x.v)+'</b></button>').join(''):'<p class="hint">لا توجد مبالغ معلّقة.</p>')+'</div></div></div>'
+   +STEPS.map(([k,l],i)=>'<button class="frow'+(stg===i+1?' on':'')+'" data-tip="'+esc(cnt[i]?pos.filter(p=>stage(p)===i+1).slice(0,6).map(p=>p.po_no).join('، ')+(cnt[i]>6?' …':''):'لا توجد أوامر')+'" data-stg="'+(i+1)+'"><span>'+l+'</span><i style="width:'+Math.max(cnt[i]?6:0,cnt[i]/mx*100)+'%"></i><b>'+cnt[i]+'</b></button>').join('')+'</div></div>'
+   +'<div class="card"><h3>المبالغ غير المسددة حسب العميل</h3><div class="funnel">'+(byC.length?byC.map(x=>'<button class="frow" data-tip="'+x.n+' أمر غير مسدد" data-gc="'+x.c.id+'"><span>'+esc(x.c.name)+'</span><i style="width:'+Math.max(6,x.v/mc*100)+'%;background:var(--brand)"></i><b>'+money(x.v)+'</b></button>').join(''):'<p class="hint">لا توجد مبالغ معلّقة.</p>')+'</div></div></div>'
    +'<div class="card"><h3>تنبيهات ذكية'+(al.length?' <span class="badge b-bad">'+al.length+'</span>':'')+'</h3>'+(al.length?'<div class="alerts">'+al.slice(0,8).map(x=>'<button class="alert s'+x.sev+'" data-gp="'+x.p.id+'"><span>'+x.ic+'</span><b>'+esc(cname(x.p.customer_id))+' · <span dir="ltr">'+esc(x.p.po_no)+'</span></b><small>'+x.t+'</small></button>').join('')+(al.length>8?'<p class="hint">و '+(al.length-8)+' تنبيهات أخرى…</p>':'')+'</div>':'<p class="hint">لا توجد تأخيرات الآن. كل الأوامر ضمن الجدول المتوقع ✓</p>')+'</div>'
    +'<div class="sec"><h2>كل أوامر الشراء'+(stg?' · '+STEPS[stg-1][1]+' <button id="clr" style="padding:2px 12px;min-height:30px">إلغاء التصفية</button>':'')+'</h2></div><div id="otab"></div></div>'}
 function dashInit(){
@@ -136,7 +136,8 @@ async function orderPage(id){
   $('#ed').onclick=()=>poForm(c,o)
   $('#dl').onclick=async()=>{if(!confirm('حذف أمر الشراء وبنوده؟'))return;const {error}=await sb.from('purchase_orders').delete().eq('id',id);if(error)return toast(error.message);toast('تم الحذف');go('c='+c.id)}
   $('#invno').onchange=async e=>{const {error}=await sb.from('purchase_orders').update({invoice_no:e.target.value.trim()||null}).eq('id',id);toast(error?error.message:'تم حفظ رقم الفاتورة')}
-  $('#addI').onclick=()=>itemForm(o,A)
+  document.querySelectorAll('.dz').forEach(z=>{z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');z.ondrop=e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f)uploadFile(z.dataset.dz,o,f)}})
+    $('#addI').onclick=()=>itemForm(o,A)
   $('#addA').onclick=()=>linkForm(o,c,A)
   $('#app').onchange=async e=>{const d=e.target.dataset.dev;if(!d)return;const {error}=await sb.from('po_assets').update({device_status:e.target.value}).eq('po_id',id).eq('asset_id',d);toast(error?error.message:'تم تحديث حالة الجهاز')}
   $('#app').onclick=async e=>{const t=e.target,d=t.dataset
@@ -161,14 +162,15 @@ function etaForm(o){
   async f=>{const {error}=await sb.from('purchase_orders').update({ordered_at:today(),eta_days:Number(f.get('eta'))}).eq('id',o.id);if(error)throw error;await orderPage(o.id)})}
 const BUCKET='po-files'
 function fileCard(o,kind,label){const p=o[kind+'_file_path'],n=o[kind+'_file_name']
-  return '<div class="card" style="margin:0"><b>'+label+'</b>'+(p?'<div class="hint" style="margin:6px 0;word-break:break-all">'+esc(n)+'</div><div class="rowacts"><button class="primary" data-fopen="'+kind+'">عرض</button><button data-fup="'+kind+'">استبدال</button><button class="danger" data-fdel="'+kind+'">حذف</button></div>':'<div class="hint" style="margin:6px 0">لا يوجد مرفق.</div><button data-fup="'+kind+'" class="primary">رفع صورة / PDF</button>')+'</div>'}
-function pickFile(kind,o){const inp=document.createElement('input');inp.type='file';inp.accept='image/*,.pdf';inp.onchange=async()=>{const f=inp.files[0];if(!f)return
-    if(f.size>26214400)return toast('الملف أكبر من 25 ميغابايت')
+  return '<div class="card dz" data-dz="'+kind+'" style="margin:0"><b>'+label+'</b>'+(p?'<div class="hint" style="margin:6px 0;word-break:break-all">'+esc(n)+'</div><div class="rowacts"><button class="primary" data-fopen="'+kind+'">عرض</button><button data-fup="'+kind+'">استبدال</button><button class="danger" data-fdel="'+kind+'">حذف</button></div>':'<div class="hint" style="margin:6px 0">اسحب الصورة أو الـ PDF وأفلتها هنا، أو اضغط الزر.</div><button data-fup="'+kind+'" class="primary">رفع صورة / PDF</button>')+'</div>'}
+async function uploadFile(kind,o,f){{
+    if(f.size>26214400)return toast('الملف أكبر من 25 ميغابايت',{type:'error'})
     try{const ext=(f.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||'bin',path=o.id+'/'+kind+'-'+Date.now()+'.'+ext.toLowerCase()
       const {error:ue}=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type||undefined});if(ue)throw ue
       const old=o[kind+'_file_path'],v={};v[kind+'_file_path']=path;v[kind+'_file_name']=f.name
       const {error}=await sb.from('purchase_orders').update(v).eq('id',o.id);if(error){await sb.storage.from(BUCKET).remove([path]);throw error}
-      if(old)await sb.storage.from(BUCKET).remove([old]);toast('تم الرفع');orderPage(o.id)}catch(err){toast('تعذر الرفع: '+(err.message||err))}};inp.click()}
+      if(old)await sb.storage.from(BUCKET).remove([old]);toast('تم الرفع');orderPage(o.id)}catch(err){toast('تعذر الرفع: '+(err.message||err))}}}
+function pickFile(kind,o){const inp=document.createElement('input');inp.type='file';inp.accept='image/*,.pdf';inp.onchange=()=>inp.files[0]&&uploadFile(kind,o,inp.files[0]);inp.click()}
 function itemForm(o,A,i){
   dlg('<h2>'+(i?'تعديل البند':'بند جديد')+'</h2><div class="f"><label>وصف البند<input name="description" required value="'+esc(i?.description)+'"></label><label>الكود المسحوب<input name="code" dir="ltr" value="'+esc(i?.code)+'" placeholder="كود الصنف المسحوب من المستودع"></label>'
    +'<div class="two"><label>الكمية المطلوبة<input name="qty" type="number" min="0" step="any" value="'+esc(i?.qty??1)+'"></label><label>الكمية المورَّدة<input name="supplied_qty" type="number" min="0" step="any" value="'+esc(i?.supplied_qty??0)+'"></label></div><label>مدة التوريد (بالأيام من تاريخ الأمر)<input name="lead_time_days" type="number" min="0" step="1" value="'+esc(i?.lead_time_days)+'"></label>'

@@ -67,3 +67,5 @@ a.mod:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--bran
 .cmdk-i.on,.cmdk-i:hover{background:var(--brand-soft);color:var(--brand)}.cmdk-empty{color:var(--muted);text-align:center;padding:28px 0}
 .cmdk-hint{display:flex;gap:16px;justify-content:center;color:var(--muted);font-size:12px;padding:8px;border-top:1px solid var(--line)}
 @media(max-width:700px){.cmdk-hint{display:none}}
+
+#fui-tip{position:absolute;display:none;top:0;left:0;z-index:300;background:#152d46;color:#fff;font:12.5px/1.5 'IBM Plex Sans Arabic',Tahoma,sans-serif;padding:6px 11px;border-radius:9px;pointer-events:none;max-width:260px;opacity:0;transition:opacity .12s}#fui-tip.on{opacity:1}

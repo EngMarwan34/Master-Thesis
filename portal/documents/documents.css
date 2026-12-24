@@ -37,3 +37,5 @@ button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,var
 button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
 .f label{display:grid;gap:5px;font-size:14px;font-weight:500}.f{display:grid;gap:13px;margin:16px 0}.f .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.acts2{display:flex;gap:10px;justify-content:flex-end}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.tabs button{border-radius:999px}.tabs .on{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:700}
+
+#fui-tip{position:absolute;display:none;top:0;left:0;z-index:300;background:#152d46;color:#fff;font:12.5px/1.5 'IBM Plex Sans Arabic',Tahoma,sans-serif;padding:6px 11px;border-radius:9px;pointer-events:none;max-width:260px;opacity:0;transition:opacity .12s}#fui-tip.on{opacity:1}
