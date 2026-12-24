@@ -32,12 +32,29 @@ function build(rows:Row[]){
   const body=rows.length?rows.map(r=>`<tr><td style="padding:10px;border-bottom:1px solid #e8edf5"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col(r.sev)}"></span> ${esc(r.cust)}</td><td style="padding:10px;border-bottom:1px solid #e8edf5" dir="ltr">${esc(r.po)}</td><td style="padding:10px;border-bottom:1px solid #e8edf5">${esc(r.why)}</td><td style="padding:10px;border-bottom:1px solid #e8edf5">${money(r.amount)}</td></tr>`).join(''):'<tr><td colspan="4" style="padding:16px;text-align:center;color:#738097">لا توجد أوامر شراء متأخرة حالياً ✓</td></tr>';
   const html=`<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:760px;margin:auto;color:#17243b;text-align:right"><h2 style="margin:0 0 6px">أوامر الشراء المتأخرة${rows.length?` (${rows.length})`:''}</h2><p style="color:#738097;margin:0 0 16px">فضلاً راجع أوامر الشراء التالية ومتابعة المتأخر منها مع الجهات المعنية.</p><table dir="rtl" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#edf2ff"><th style="padding:10px;text-align:right">العميل</th><th style="padding:10px;text-align:right">رقم الأمر</th><th style="padding:10px;text-align:right">سبب التنبيه</th><th style="padding:10px;text-align:right">المبلغ (ر.س)</th></tr></thead><tbody>${body}</tbody></table><p style="margin-top:18px"><a href="${SITE}" style="background:#255ee8;color:#fff;text-decoration:none;padding:10px 20px;border-radius:10px;display:inline-block">فتح لوحة أوامر الشراء</a></p><p style="color:#738097;font-size:12px">رسالة تلقائية من بوابة المحتسب · ${today()}</p></div>`;
   return {html,subject:rows.length?`تنبيه: ${rows.length} أمر شراء متأخر يحتاج مراجعة`:'أوامر الشراء: لا توجد متأخرات'};}
-async function send(admin:any,s:any,to:string[],rows:Row[]){
+async function send(admin:any,s:any,to:string[],rows:Row[],custom?:{html:string;subject:string;cc?:string[]}){
   const pw=(await admin.rpc('mail_get_secret',{p_name:'gmail_app_password'})).data;
   if(!s.gmail_user||!pw)throw new Error('أدخل إيميل Gmail وكلمة مرور التطبيق أولاً');
-  const {html,subject}=build(rows);
+  const {html,subject}=custom||build(rows);
   const tr=nodemailer.createTransport({host:'smtp.gmail.com',port:465,secure:true,auth:{user:s.gmail_user,pass:pw}});
-  await tr.sendMail({from:`"${s.from_name||'المحتسب'}" <${s.gmail_user}>`,to:to.join(','),subject,html});}
+  await tr.sendMail({from:`"${s.from_name||'المحتسب'}" <${s.gmail_user}>`,to:to.join(','),cc:custom?.cc?.length?custom.cc.join(','):undefined,subject,html});}
+type Due={id:string;name:string;emails:string[];rows:{po:string;inv:string;days:number;amount:unknown}[]};
+async function dueByCustomer(admin:any,days:number):Promise<Due[]>{
+  const [{data:cs},{data:ps}]=await Promise.all([admin.from('po_customers').select('id,name,email'),admin.from('purchase_orders').select('customer_id,po_no,invoice_no,amount,invoiced_at,paid_at').not('invoiced_at','is',null).is('paid_at',null)]);
+  const m:Record<string,Due>={};
+  for(const c of cs||[])m[c.id]={id:c.id,name:c.name,emails:String(c.email||'').split(/[\n,;\s]+/).map((x:string)=>x.trim().toLowerCase()).filter((x:string)=>/^\S+@\S+\.\S+$/.test(x)),rows:[]};
+  for(const p of ps||[]){const d=dd(p.invoiced_at);if(d>=days&&m[p.customer_id])m[p.customer_id].rows.push({po:p.po_no,inv:p.invoice_no||'—',days:d,amount:p.amount})}
+  return Object.values(m).filter(x=>x.rows.length).map(x=>({...x,rows:x.rows.sort((a,b)=>b.days-a.days)}));}
+function buildCustomer(c:Due,company:string){
+  const total=c.rows.reduce((a,r)=>a+Number(r.amount||0),0);
+  const body=c.rows.map(r=>`<tr><td style="padding:10px;border-bottom:1px solid #e8edf5" dir="ltr">${esc(r.po)}</td><td style="padding:10px;border-bottom:1px solid #e8edf5" dir="ltr">${esc(r.inv)}</td><td style="padding:10px;border-bottom:1px solid #e8edf5">${r.days} يوم</td><td style="padding:10px;border-bottom:1px solid #e8edf5">${money(r.amount)}</td></tr>`).join('');
+  const html=`<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:700px;margin:auto;color:#17243b;text-align:right"><h2 style="margin:0 0 8px">تذكير بسداد مستحقات</h2><p>السادة / ${esc(c.name)} المحترمين،</p><p>تحية طيبة وبعد،<br>نود تذكيركم بأن الفواتير التالية الصادرة من ${esc(company)} لم يُسجَّل سدادها حتى تاريخه. نأمل التكرم بمراجعتها واتخاذ اللازم، وإفادتنا في حال تم السداد مسبقاً.</p><table dir="rtl" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#edf2ff"><th style="padding:10px;text-align:right">أمر الشراء</th><th style="padding:10px;text-align:right">رقم الفاتورة</th><th style="padding:10px;text-align:right">مدة التأخير منذ الإصدار</th><th style="padding:10px;text-align:right">المبلغ (ر.س)</th></tr></thead><tbody>${body}<tr style="background:#f6f8fc"><td colspan="3" style="padding:10px"><b>الإجمالي المستحق</b></td><td style="padding:10px"><b>${money(total)}</b></td></tr></tbody></table><p style="margin-top:18px">شاكرين لكم حسن تعاونكم.<br>${esc(company)}</p></div>`;
+  return {html,subject:`تذكير بسداد مستحقات — ${c.name}`};}
+async function runCustomers(admin:any,s:any,only?:string){
+  const list=(await dueByCustomer(admin,s.customer_after_days||30)).filter(c=>!only||c.id===only);let sent=0,skipped:string[]=[];
+  for(const c of list){if(!c.emails.length){skipped.push(c.name);continue}
+    await send(admin,s,c.emails,[],{...buildCustomer(c,s.from_name||'المحتسب'),cc:(s.recipients||[]).filter((x:string)=>!c.emails.includes(x))});sent++;}
+  return {sent,skipped};}
 Deno.serve(async req=>{
   if(req.method==='OPTIONS')return new Response(null,{headers:H});
   try{
@@ -49,9 +66,10 @@ Deno.serve(async req=>{
       const real=(await admin.rpc('mail_get_secret',{p_name:'mail_cron_token'})).data;
       if(!real||tok!==real)return R({error:'unauthorized'},401);
       if(!s.enabled||!(s.recipients||[]).length)return R({ok:true,skipped:'disabled'});
+      let cu:any=null;if(s.customer_enabled){try{cu=await runCustomers(admin,s)}catch(e){cu={error:(e as Error).message}}}
       const rows=await compute(admin);
-      if(!rows.length){await admin.from('mail_settings').update({last_sent_at:new Date().toISOString(),last_result:'لا متأخرات — لم يُرسل'}).eq('id',1);return R({ok:true,sent:false});}
-      try{await send(admin,s,s.recipients,rows);await admin.from('mail_settings').update({last_sent_at:new Date().toISOString(),last_result:`أُرسل (${rows.length} متأخر)`}).eq('id',1);return R({ok:true,sent:true,n:rows.length});}
+      if(!rows.length){await admin.from('mail_settings').update({last_sent_at:new Date().toISOString(),last_result:'لا متأخرات — لم يُرسل'+(cu?` · عملاء: ${cu.sent??0}`:'')}).eq('id',1);return R({ok:true,sent:false,cu});}
+      try{await send(admin,s,s.recipients,rows);await admin.from('mail_settings').update({last_sent_at:new Date().toISOString(),last_result:`أُرسل (${rows.length} متأخر)`+(cu?` · عملاء: ${cu.sent??0}`:'')}).eq('id',1);return R({ok:true,sent:true,n:rows.length,cu});}
       catch(e){await admin.from('mail_settings').update({last_result:'فشل: '+(e as Error).message}).eq('id',1);return R({error:'send failed'},500);}
     }
     const auth=req.headers.get('Authorization');if(!auth)return R({error:'تسجيل الدخول مطلوب'},401);
@@ -60,14 +78,20 @@ Deno.serve(async req=>{
     const {data:me}=await caller.from('profiles').select('role,scope,active').eq('id',user.id).single();
     if(me?.role!=='supervisor'||me.scope!=='full'||!me.active)return R({error:'متاح للمشرف الكامل فقط'},403);
     const b=await req.json().catch(()=>({}));
-    if(b.action==='get'){const has=(await admin.rpc('mail_has_secret',{p_name:'gmail_app_password'})).data;return R({ok:true,settings:{enabled:s.enabled,gmail_user:s.gmail_user,from_name:s.from_name,recipients:s.recipients,last_sent_at:s.last_sent_at,last_result:s.last_result},has_password:!!has});}
+    if(b.action==='get'){const has=(await admin.rpc('mail_has_secret',{p_name:'gmail_app_password'})).data;return R({ok:true,settings:{customer_enabled:s.customer_enabled,customer_after_days:s.customer_after_days,enabled:s.enabled,gmail_user:s.gmail_user,from_name:s.from_name,recipients:s.recipients,last_sent_at:s.last_sent_at,last_result:s.last_result},has_password:!!has});}
     if(b.action==='save'){
       const rec=(Array.isArray(b.recipients)?b.recipients:[]).map((x:string)=>String(x).trim().toLowerCase()).filter((x:string)=>/^\S+@\S+\.\S+$/.test(x));
       const gu=String(b.gmail_user||'').trim().toLowerCase();if(gu&&!/^\S+@\S+\.\S+$/.test(gu))return R({error:'إيميل Gmail غير صالح'},400);
-      const {error}=await admin.from('mail_settings').update({enabled:!!b.enabled,gmail_user:gu||null,from_name:String(b.from_name||'').trim()||'المحتسب - أوامر الشراء',recipients:rec}).eq('id',1);
+      const {error}=await admin.from('mail_settings').update({customer_enabled:!!b.customer_enabled,customer_after_days:Math.min(365,Math.max(1,parseInt(b.customer_after_days)||30)),enabled:!!b.enabled,gmail_user:gu||null,from_name:String(b.from_name||'').trim()||'المحتسب - أوامر الشراء',recipients:rec}).eq('id',1);
       if(error)return R({error:'تعذر الحفظ'},500);
       if(typeof b.password==='string'&&b.password.trim()){await admin.rpc('mail_set_secret',{p_name:'gmail_app_password',p_val:b.password.replace(/\s+/g,'')});}
       return R({ok:true,recipients:rec});}
+    if(b.action==='cust_list'){const l=await dueByCustomer(admin,s.customer_after_days||30);return R({ok:true,list:l.map(c=>({id:c.id,name:c.name,emails:c.emails,n:c.rows.length,total:c.rows.reduce((a,r)=>a+Number(r.amount||0),0)}))});}
+    if(b.action==='cust_preview'||b.action==='cust_send'){
+      const c=(await dueByCustomer(admin,s.customer_after_days||30)).find(x=>x.id===b.customer_id);if(!c)return R({error:'لا توجد مستحقات متأخرة لهذا العميل'},400);
+      if(b.action==='cust_preview')return R({ok:true,to:c.emails,cc:s.recipients,html:buildCustomer(c,s.from_name||'المحتسب').html});
+      if(!c.emails.length)return R({error:'لا يوجد إيميل مسجّل لهذا العميل'},400);
+      try{const r=await runCustomers(admin,s,c.id);await admin.from('mail_settings').update({last_sent_at:new Date().toISOString(),last_result:'تذكير عميل: '+c.name}).eq('id',1);return R({ok:true,to:c.emails,cc:s.recipients,...r});}catch(e){return R({error:'تعذر الإرسال: '+(e as Error).message},500);}}
     const rows=await compute(admin);
     if(b.action==='preview')return R({ok:true,count:rows.length,html:build(rows).html});
     if(b.action==='test'||b.action==='send_now'){

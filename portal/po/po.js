@@ -89,9 +89,9 @@ function home(){
   $('#addC').onclick=()=>custForm();$('#q').oninput=e=>{q=e.target.value.trim().toLowerCase();$('#cg').innerHTML=cgrid()}}
 async function custForm(c){
   const {data:cl}=await sb.from('clients').select('id,name_ar').order('name_ar')
-  dlg('<h2>'+(c?'تعديل العميل':'عميل كريدت جديد')+'</h2><div class="f"><label>اسم العميل<input name="name" required value="'+esc(c?.name)+'"></label><div class="two"><label>المسؤول / جهة الاتصال<input name="contact" value="'+esc(c?.contact)+'"></label><label>الجوال<input name="phone" dir="ltr" value="'+esc(c?.phone)+'"></label></div>'
+  dlg('<h2>'+(c?'تعديل العميل':'عميل كريدت جديد')+'</h2><div class="f"><label>اسم العميل<input name="name" required value="'+esc(c?.name)+'"></label><div class="two"><label>المسؤول / جهة الاتصال<input name="contact" value="'+esc(c?.contact)+'"></label><label>الجوال<input name="phone" dir="ltr" value="'+esc(c?.phone)+'"></label></div><label>إيميل العميل (لتذكيرات السداد، يمكن أكثر من إيميل)<input name="email" dir="ltr" value="'+esc(c?.email)+'" placeholder="accounts@client.com"></label>'
    +'<label>ربط بعميل في الصيانة الوقائية (لاختيار أصوله)<select name="client_id"><option value="">— بدون ربط —</option>'+(cl||[]).map(x=>'<option value="'+x.id+'" '+(c?.client_id===x.id?'selected':'')+'>'+esc(x.name_ar)+'</option>').join('')+'</select></label><label>ملاحظات<input name="notes" value="'+esc(c?.notes)+'"></label></div>',
-  async f=>{const v={name:f.get('name').trim(),contact:f.get('contact').trim()||null,phone:f.get('phone').trim()||null,client_id:f.get('client_id')||null,notes:f.get('notes').trim()||null}
+  async f=>{const v={name:f.get('name').trim(),contact:f.get('contact').trim()||null,phone:f.get('phone').trim()||null,email:f.get('email').trim().toLowerCase()||null,client_id:f.get('client_id')||null,notes:f.get('notes').trim()||null}
     const r=c?await sb.from('po_customers').update(v).eq('id',c.id):await sb.from('po_customers').insert(v);if(r.error)throw r.error;await render()})}
 /* ---------- صفحة العميل ---------- */
 function devs(pid){const a=poAssets.filter(x=>x.po_id===pid);return a.length?a.map(x=>esc((x.assets?.name_ar||'')+(x.assets?.asset_no?' · '+x.assets.asset_no:''))).join('<br>'):'—'}
