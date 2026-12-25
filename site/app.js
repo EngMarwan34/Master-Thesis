@@ -47,6 +47,16 @@ function restructure(ws, n) {
 }
 
 /* ---------------- definitions ---------------- */
+const TERMS = [
+ "يقرّ العميل بأن بيانات الجهاز وحالته الظاهرية الموضحة في هذه الورقة صحيحة وقت الاستلام.",
+ "قد يتطلب الفحص وتشخيص العطل فكّ الجهاز، ولا تتحمل الشركة مسؤولية أي عطل خفي لم يكن ظاهراً قبل الفحص.",
+ "لا تُجرى أعمال إصلاح إضافية خارج المتفق عليه إلا بعد موافقة العميل على التكلفة.",
+ "قد تُحتسب رسوم فحص وتشخيص إذا رفض العميل الإصلاح بعد التشخيص.",
+ "على العميل استلام جهازه خلال 30 يوماً من تاريخ إشعاره بجاهزيته، وبعدها لا تتحمل الشركة مسؤولية الجهاز، ولها احتساب رسوم تخزين.",
+ "يقتصر ضمان الإصلاح على القطع والأعمال المنفذة وللمدة المذكورة في الفاتورة، ولا يشمل سوء الاستخدام أو العبث أو أعطال الكهرباء والمياه.",
+ "لا تتحمل الشركة مسؤولية أي ملحقات أو بيانات أو محتويات غير مدونة في هذه الورقة.",
+ "لا يُسلَّم الجهاز إلا لحامل ورقة الاستلام الأصلية أو صورة منها، مع مطابقة رقم الورقة. وفي حال فقدها يُشترط إثبات الهوية وتعهد خطي.",
+ "توقيع العميل أدناه يعني اطلاعه على هذه الشروط وموافقته عليها."];
 const FORMS = {
  meals: {
   title: "بدل وجبة", file: "بدل_وجبة",
@@ -134,6 +144,67 @@ const FORMS = {
     ws.pageSetup.printArea = `B1:I${47+S}`;
   }
  }
+ ,
+ receipt: {
+  title: "استلام جهاز", file: "استلام_جهاز",
+  fields: [["date","التاريخ","date","today"],["rdate","تاريخ التسليم","date","today"]],
+  nrows: 0,
+  panel(d) {
+    const T = (n,l,w,t="text") => `<label class="${w||""}">${l}<input data-f="${n}" type="${t}" value="${esc(d[n])}"></label>`;
+    const A = (n,l) => `<label class="w">${l}<textarea data-f="${n}" rows="2">${esc(d[n])}</textarea></label>`;
+    const pad = (k) => `<div class="w"><canvas class="sigc" data-sig="${k}"></canvas><div><button type="button" class="sec add" data-clr="${k}">مسح التوقيع</button></div></div>`;
+    const delivered = !!(d.dsig && d.rname);
+    return `<h3>بيانات العميل</h3><div class="g">${T("date","التاريخ","","date")}${T("cname","اسم العميل *")}${T("cphone","رقم الجوال")}${T("ccompany","الجهة / الشركة")}${T("cid","رقم الهوية (اختياري)")}${T("rcv","الموظف المستلم")}</div>
+    <h3>بيانات الجهاز</h3><div class="g">${T("dtype","نوع الجهاز *")}${T("brand","الماركة / الموديل")}${T("dserial","الرقم التسلسلي للجهاز")}${T("access","الملحقات المستلمة")}${A("fault","وصف العطل كما ذكره العميل")}${A("cond","الحالة الظاهرية للجهاز عند الاستلام")}</div>
+    <h3>الشروط والأحكام</h3><div class="tbox"><ol>${TERMS.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>
+    <h3>توقيع العميل بالموافقة على الشروط *</h3><div class="g">${pad("sig")}</div>
+    <h3>تسليم الجهاز (على نفس ورقة الاستلام)</h3>` + (docs.receipt ? `${delivered ? `<div class="okbox">✓ تم تسجيل التسليم. احفظ لتحديث الورقة.</div>` : `<div class="hint" style="margin:0 0 8px">لا يُسلَّم الجهاز إلا بإبراز ورقة الاستلام أو صورة منها. تحقق من رقم الورقة <b>${esc(docs.receipt.no)}</b> قبل التسليم.</div>`}
+     <div class="g">${T("rname","اسم المستلم")}${T("rid","رقم هوية المستلم")}<label>طريقة الاسترجاع<select data-f="rmode"><option value="">— اختر —</option>${["بإبراز الورقة الأصلية","بصورة من الورقة"].map(x => `<option ${d.rmode===x?"selected":""}>${x}</option>`).join("")}</select></label>${T("rdate","تاريخ التسليم","","date")}${T("dby","الموظف المسلِّم")}${A("rnote","ملاحظات التسليم")}${pad("dsig")}</div>` : `<div class="hint">احفظ ورقة الاستلام أولاً (زر حفظ وتنزيل PDF)، ثم يظهر هنا نموذج التسليم.</div>`);
+  },
+  bind(d) {
+    document.querySelectorAll("canvas.sigc").forEach(cv => {
+      const k = cv.dataset.sig, r = cv.getBoundingClientRect(), K = 2; cv.width = r.width*K; cv.height = r.height*K;
+      const g = cv.getContext("2d"); g.scale(K,K); g.lineWidth = 2.2; g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#111";
+      if (d[k]) { const im = new Image(); im.onload = () => g.drawImage(im, 0, 0, r.width, r.height); im.src = d[k]; }
+      let on = false; const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX-b.left, e.clientY-b.top]; };
+      cv.onpointerdown = e => { on = true; cv.setPointerCapture(e.pointerId); const [x,y] = pt(e); g.beginPath(); g.moveTo(x,y); g.lineTo(x+.1,y+.1); g.stroke(); };
+      cv.onpointermove = e => { if (!on) return; const [x,y] = pt(e); g.lineTo(x,y); g.stroke(); };
+      cv.onpointerup = cv.onpointercancel = () => { if (!on) return; on = false; d[k] = cv.toDataURL("image/png"); save(); draw(); };
+    });
+    document.querySelectorAll("[data-clr]").forEach(b => b.onclick = () => { d[b.dataset.clr] = ""; save(); buildPanel(); draw(); });
+  },
+  validate(d) {
+    if (!d.cname) return "أدخل اسم العميل";
+    if (!d.dtype) return "أدخل نوع الجهاز";
+    if (!d.sig) return "يلزم توقيع العميل على الشروط والأحكام";
+    if (d.rname || d.dsig || d.rmode) {
+      if (!docs.receipt) return "احفظ ورقة الاستلام أولاً قبل التسليم";
+      if (!d.rname) return "أدخل اسم مستلم الجهاز";
+      if (!d.rmode) return "اختر طريقة الاسترجاع (الورقة الأصلية أو صورة منها)";
+      if (!d.dsig) return "يلزم توقيع المستلم عند التسليم";
+    }
+    return null;
+  },
+  render(d) {
+    const dt = pd(d.date), rd = pd(d.rdate), delivered = !!(d.dsig && d.rname), no = docs.receipt ? docs.receipt.no : "—";
+    const row = (a,b,c,e) => `<tr><td class="lb" style="width:16%">${a}</td><td style="width:34%">${esc(b)}</td><td class="lb" style="width:16%">${c}</td><td style="width:34%">${esc(e)}</td></tr>`;
+    return `<img class="hd" src="${IMG.new}">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px"><div style="font-weight:700;font-size:22px">ورقة استلام جهاز <span style="font-family:serif;font-size:15px;color:#444">DEVICE RECEIPT</span></div>
+     <div style="direction:ltr;font-weight:700;font-size:16px;border:1.5px solid #000;border-radius:6px;padding:1px 12px">${esc(no)}</div></div>
+    <table>${row("العميل", d.cname, "التاريخ", fmt(dt))}${row("الجوال", d.cphone, "الجهة / الشركة", d.ccompany)}${row("رقم الهوية", d.cid, "الموظف المستلم", d.rcv)}</table>
+    <table style="margin-top:6px">${row("نوع الجهاز", d.dtype, "الماركة / الموديل", d.brand)}${row("الرقم التسلسلي", d.dserial, "الملحقات المستلمة", d.access)}
+     <tr><td class="lb">وصف العطل</td><td colspan="3" style="text-align:right;height:38px">${esc(d.fault)}</td></tr><tr><td class="lb">حالة الجهاز عند الاستلام</td><td colspan="3" style="text-align:right;height:38px">${esc(d.cond)}</td></tr></table>
+    <div style="font-weight:700;margin:8px 0 2px;font-size:14px">الشروط والأحكام</div>
+    <ol style="margin:0;padding-right:20px;font-size:11px;line-height:1.55;text-align:right">${TERMS.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+    <div style="display:flex;gap:30px;margin-top:8px;align-items:flex-end"><div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>توقيع العميل بالموافقة على الشروط</b><br>${esc(d.cname)}${d.sig ? `<img src="${d.sig}" style="height:56px;display:block">` : `<div style="height:56px"></div>`}</div>
+     <div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>الموظف المستلم</b><br>${esc(d.rcv)}<div style="height:56px"></div></div></div>
+    <div style="margin:10px 0 4px;border:2px solid #000;padding:3px 8px;font-weight:700;font-size:13px;text-align:center;background:#f2f2f2">لا يُسلَّم الجهاز إلا بإبراز هذه الورقة أو صورة منها</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px"><div style="font-weight:700;font-size:16px">ورقة تسليم جهاز <span style="font-size:12px;color:#444">(على نفس ورقة الاستلام ${esc(no)})</span></div>${delivered ? `<div style="border:2px solid #1a7f4b;color:#1a7f4b;border-radius:6px;padding:0 12px;font-weight:700">تم التسليم</div>` : `<div style="color:#777;font-size:12px">لم يُسلَّم بعد</div>`}</div>
+    <table style="margin-top:4px">${row("اسم المستلم", d.rname, "رقم الهوية", d.rid)}${row("طريقة الاسترجاع", d.rmode, "تاريخ التسليم", delivered ? fmt(rd) : "")}${row("الموظف المسلِّم", d.dby, "ملاحظات", d.rnote)}</table>
+    <div style="display:flex;gap:30px;margin-top:6px"><div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>توقيع المستلم عند التسليم</b>${d.dsig ? `<img src="${d.dsig}" style="height:56px;display:block">` : `<div style="height:56px"></div>`}</div>
+     <div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>الموظف المسلِّم</b><div style="height:56px"></div></div></div>`;
+  }
+ }
 };
 
 /* ---------------- UI ---------------- */
@@ -157,6 +228,7 @@ function nameCell(d, r, i) {
 }
 function buildPanel() {
   const f = FORMS[cur], d = state[cur];
+  if (f.panel) { $("#panel").innerHTML = f.panel(d); if (f.bind) f.bind(d); return; }
   let h = `<div class="g">` + f.fields.map(([n,l,t,,w]) => t === "dept" ? `<label class="${w||""}">${l}<select data-f="dept"><option value="">— اختر —</option>${DEPTS.map(x => `<option ${d.dept===x?"selected":""}>${x}</option>`).join("")}</select></label>` : `<label class="${w||""}">${l}${inp(`data-f="${n}" type="${t}" ${t==="number"?'step="any"':""}`, d[n])}</label>`).join("") + `</div>`;
   if (f.customers) {
     d.custs.forEach((cu, i) => {
@@ -183,7 +255,7 @@ function scale() {   // يصغّر المعاينة لتظهر كاملة في �
   $("#scaler").style.width = (794*s + 2) + "px"; $("#scaler").style.height = (1123*s + 2) + "px";
 }
 function draw() {
-  const pg = $("#page"); pg.innerHTML = `<div class="in">${FORMS[cur].render(state[cur])}</div>` + (docs[cur] ? `<div class="docno" style="top:${cur === "meals" ? 176 : 262}px">رقم: ${esc(docs[cur].no)}</div>` : "");
+  const pg = $("#page"); pg.innerHTML = `<div class="in">${FORMS[cur].render(state[cur])}</div>` + (docs[cur] && cur !== "receipt" ? `<div class="docno" style="top:${cur === "meals" ? 176 : 262}px">رقم: ${esc(docs[cur].no)}</div>` : "");
   const st = $("#docstate"); if (st) st.innerHTML = docs[cur] ? `رقم النموذج <b>${esc(docs[cur].no)}</b> · عند الحفظ يُحدَّث نفس الرقم` : "نموذج جديد · يُخصَّص الرقم التسلسلي عند التنزيل";
   const inn = pg.firstChild, room = 1123 - 56, h = inn.offsetHeight;   // يصغّر المحتوى ليبقى في صفحة واحدة
   if (h > room) { const k = room / h; inn.style.cssText = `transform:scale(${k});transform-origin:top right;width:${100/k}%`; }
@@ -221,7 +293,7 @@ $("#panel").addEventListener("input", e => {
 const tabs = $("#tabs");
 for (const k in FORMS) { const b = document.createElement("button"); b.textContent = FORMS[k].title; b.dataset.k = k; b.onclick = () => go(k); tabs.append(b); }
 for (const t of ["طلب إجازة","زيادة عهدة","طلب سلفة","طلب صيانة"]) { const b = document.createElement("button"); b.className = "soon"; b.disabled = true; b.innerHTML = `${t}<span class="tag">قريباً</span>`; tabs.append(b); }
-function go(k) { cur = k; tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); buildPanel(); draw(); $("#msg").textContent = ""; }
+function go(k) { cur = k; $("#dlxls").hidden = !FORMS[k].excel; tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); buildPanel(); draw(); $("#msg").textContent = ""; }
 $("#clr").onclick = () => { if (confirm("بدء نموذج جديد؟ (لن يُحذف المحفوظ في الأرشيف)")) { state[cur] = blank(cur); docs[cur] = null; save(); buildPanel(); draw(); } };
 window.addEventListener("resize", scale);
 
@@ -234,14 +306,15 @@ async function save_blob(blob, name) {
 function saveLocal(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 
-const titleOf = (k, d) => k === "meals" ? [d.client, d.project].filter(Boolean).join(" - ") : (d.supplier || (d.custs[0] && d.custs[0].project) || "");
+const titleOf = (k, d) => k === "receipt" ? [d.cname, d.dtype].filter(Boolean).join(" - ") : k === "meals" ? [d.client, d.project].filter(Boolean).join(" - ") : (d.supplier || (d.custs[0] && d.custs[0].project) || "");
 async function issue() {
   if (!sb) throw new Error("لا يوجد اتصال بالنظام");
   const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("سجّل الدخول من البوابة أولاً");
   const d = JSON.parse(JSON.stringify(state[cur])), dt = d.date || null, title = titleOf(cur, d) || null;
+  const bad = FORMS[cur].validate && FORMS[cur].validate(d); if (bad) throw new Error(bad);
   const call = docs[cur] ? sb.rpc("form_update", {p_id: docs[cur].id, p_data: d, p_title: title, p_date: dt}) : sb.rpc("form_issue", {p_type: cur, p_data: d, p_title: title, p_date: dt});
   const {data, error} = await call; if (error) throw new Error(error.message);
-  docs[cur] = {id: data.id, no: data.doc_no}; save(); draw();
+  docs[cur] = {id: data.id, no: data.doc_no}; save(); if (FORMS[cur].panel) buildPanel(); draw();
   return docs[cur];
 }
 $("#dlpdf").onclick = async () => {
@@ -297,7 +370,7 @@ function filtered() {
 function drawArchive() {
   const rows = filtered();
   $("#acount").textContent = rows.length + " نموذج";
-  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${nz(totalOf(r.form_type, r.data))} ر.س</small></div><button class="sec" data-open="${r.id}">فتح / تعديل / إعادة طباعة</button><button class="del" data-del="${r.id}" title="حذف">حذف</button></div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
+  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${r.form_type === "receipt" ? (r.data.dsig ? "✓ تم التسليم" : "بانتظار التسليم") : nz(totalOf(r.form_type, r.data)) + " ر.س"}</small></div><button class="sec" data-open="${r.id}">فتح / تعديل / إعادة طباعة</button><button class="del" data-del="${r.id}" title="حذف">حذف</button></div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
 }
 $("#archbtn").onclick = openArchive;
 $("#aclose").onclick = () => $("#arch").close();
@@ -329,4 +402,6 @@ $("#aexp").onclick = async () => {
 // الثيم
 try { document.documentElement.dataset.theme = localStorage.getItem("portal-theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); } catch {}
 addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.portalTheme) document.documentElement.dataset.theme = e.data.portalTheme; });
+(async () => { try { const {data} = await sb.from("portal_settings").select("value").eq("key","receipt_terms").maybeSingle();
+  if (data && Array.isArray(data.value) && data.value.length) { TERMS.splice(0, TERMS.length, ...data.value); if (cur === "receipt") { buildPanel(); draw(); } } } catch {} })();
 go("meals");
