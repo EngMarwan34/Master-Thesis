@@ -17,6 +17,7 @@ const MODULES=[
  {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بأرقام تسلسلية وأرشيف، وقريباً: إجازة وعهدة وسلفة وصيانة',src:'forms/index.html'},
  {id:'documents',title:'الأوراق الرسمية',desc:'الرقم الضريبي والسجل التجاري والحسابات البنكية وهويات الفنيين واستمارات السيارات',src:'documents/index.html'},
  {id:'po',title:'أوامر الشراء',desc:'عملاء الكريدت وأوامر الشراء والبنود والتوريد والفواتير وربطها بأصول العملاء',src:'po/index.html'},
+ {id:'mypo',title:'أوامر الشراء',desc:'تتبع حالة أوامر الشراء والسداد وطباعة مذكرة التسليم',src:'po-client/index.html'},
  {id:'admin',title:'الإدارة',desc:'المستخدمون والصلاحيات والأقسام وإعدادات الموقع',src:'admin/index.html',sup:true},
  {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',sup:true,soon:true}]
 let allowed=[],brand={}
