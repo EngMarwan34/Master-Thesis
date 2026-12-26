@@ -11,11 +11,11 @@ const ICONS={
  cars:'<path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7.5 13h.01M16.5 13h.01"/>'}
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[k]||ICONS.forms)+'</svg>'
 /* تفضيلات الحساب (المظهر واللغة): تُحفظ في user_preferences لكل مستخدم. الافتراضي: نهاري + عربي */
-const I18N={ar:{home:'الرئيسية',sections:'الأقسام',logout:'خروج',sup:'مشرف',tech:'فني',client:'عميل',lim:'مسؤول',greet:['صباح الخير','مساء الخير','مساء النور'],kNew:'تذاكر جديدة بانتظار الجدولة',kToday:'مهام اليوم',kRev:'تقارير بانتظار الاعتماد',soon:'قريباً',lang:'اللغة',look:'المظهر',light:'فاتح',dark:'داكن'},
+const SHELL_T={ar:{home:'الرئيسية',sections:'الأقسام',logout:'خروج',sup:'مشرف',tech:'فني',client:'عميل',lim:'مسؤول',greet:['صباح الخير','مساء الخير','مساء النور'],kNew:'تذاكر جديدة بانتظار الجدولة',kToday:'مهام اليوم',kRev:'تقارير بانتظار الاعتماد',soon:'قريباً',lang:'اللغة',look:'المظهر',light:'فاتح',dark:'داكن'},
  en:{home:'Home',sections:'Sections',logout:'Sign out',sup:'Supervisor',tech:'Technician',client:'Client',lim:'Admin',greet:['Good morning','Good afternoon','Good evening'],kNew:'New tickets awaiting scheduling',kToday:"Today's tasks",kRev:'Reports awaiting approval',soon:'Soon',lang:'Language',look:'Appearance',light:'Light',dark:'Dark'}}
 const MODEN={ppm:['Preventive Maintenance','Visits, reports, clients and maintenance scheduling'],dispatch:['Technician Schedule','Weekly distribution of maintenance tickets to technicians'],forms:['Forms','Meal allowance, purchase requests and device receipts with serial numbers and archive'],documents:['Official Documents','Tax number, commercial registration, bank accounts, technician IDs and vehicle registrations'],po:['Purchase Orders','Credit customers, purchase orders, items, supply and invoices'],admin:['Administration','Users, permissions, sections and site settings'],cars:['Vehicles','Company vehicles and maintenance']}
 let prefs={theme:'light',language:'ar'}
-const L=()=>I18N[prefs.language]||I18N.ar
+const L=()=>SHELL_T[prefs.language]||SHELL_T.ar
 const mTitle=m=>prefs.language==='en'&&MODEN[m.id]?MODEN[m.id][0]:m.title
 const mDesc=m=>prefs.language==='en'&&MODEN[m.id]?MODEN[m.id][1]:m.desc
 const resolveTheme=t=>t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'
@@ -23,7 +23,7 @@ function applyTheme(t){const n=resolveTheme(t);document.documentElement.dataset.
   try{$('frame').contentWindow.postMessage({portalTheme:n},location.origin)}catch(e){}
   document.querySelectorAll('#prefMenu [data-theme]').forEach(b=>b.classList.toggle('on',b.dataset.theme===n))}
 function buildNav(){$('nav').innerHTML='<a href="#/" data-id="">'+L().home+'</a>'+mine().filter(m=>!m.soon).map(m=>'<a href="'+href(m)+'"'+(m.kind==='link'?' target="_blank" rel="noopener"':'')+' data-id="'+m.id+'">'+esc(mTitle(m))+'</a>').join('')}
-function applyLang(rerender){const en=prefs.language==='en';document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl'
+function applyLang(rerender){const en=prefs.language==='en';if(window.I18N)window.I18N.setLang(prefs.language,true);document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl'
   const bl=document.querySelector('.brand');if(bl&&bl.lastChild)bl.lastChild.textContent=en?'Al-Mohtaseb':(brand.company||'المحتسب')
   $('logout').textContent=L().logout;const pm=$('prefMenu');if(pm){pm.querySelector('[data-k=lang]').textContent=L().lang;pm.querySelector('[data-k=look]').textContent=L().look;pm.querySelector('[data-theme=light]').textContent=L().light;pm.querySelector('[data-theme=dark]').textContent=L().dark
     pm.querySelectorAll('[data-lang]').forEach(b=>b.classList.toggle('on',b.dataset.lang===prefs.language))}
@@ -74,9 +74,9 @@ async function boot(){
     if(sessionStorage.getItem('viewAs')&&!document.getElementById('viewAsBar')){const b=document.createElement('div');b.id='viewAsBar';b.textContent='وضع الاطلاع: أنت داخل بحساب '+p.full_name+' كما يراه. أغلق هذه النافذة عند الانتهاء.';b.style.cssText='background:#b45309;color:#fff;text-align:center;padding:6px 10px;font-size:13px;font-weight:700';document.body.prepend(b)}
     $('login').hidden=true;$('shell').hidden=false
     $('who').textContent=p.full_name;$('avatar').textContent=[...p.full_name.trim().split(/\s+/).slice(0,2).map(x=>x[0])].join('')
-    applyLang(false);buildNav()
+    applyLang(false);buildNav();if(window.I18N&&window.I18N.reloadTerms)window.I18N.reloadTerms()
     addEventListener('hashchange',route);route()
-  }catch(e){showLogin('تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.')}
+  }catch(e){console.error('boot',e);showLogin('تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.')}
   finally{$('boot').classList.add('gone')}
 }
 function applyBrand(){
@@ -116,7 +116,7 @@ function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/R
 const roleName=()=>me.role==='supervisor'&&me.scope==='limited'?L().lim:({supervisor:L().sup,technician:L().tech,client:L().client}[me.role]||'')
 async function home(){
   const date=new Date().toLocaleDateString(prefs.language==='en'?'en-GB':'ar-SA-u-ca-gregory',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'})
-  $('home').innerHTML='<div class="hero"><h1>'+greeting()+'، '+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+roleName()+'</p></div>'
+  $('home').innerHTML='<div class="hero"><h1>'+greeting()+(prefs.language==='en'?', ':'، ')+esc(me.full_name.split(' ')[0])+'</h1><p>'+date+' · '+roleName()+'</p></div>'
    +(brand.banner?'<div class="banner">'+esc(brand.banner)+'</div>':'')+'<div class="kpis" id="kpis"></div><h2 class="sec">'+L().sections+'</h2><div class="grid">'+mine().map((m,i)=>
    (m.soon?'<div class="mod soon"':'<a class="mod" href="'+href(m)+'"'+(m.kind==='link'?' target="_blank" rel="noopener"':''))+' style="animation-delay:'+i*60+'ms"><div class="ic">'+svg(m.id)+'</div><h3>'+esc(mTitle(m))+(m.soon?'<span class="tag">'+L().soon+'</span>':'')+'</h3><p>'+esc(mDesc(m))+'</p>'+(m.soon?'</div>':'</a>')).join('')+'</div>'
   if(me.role==='client'||!allowed.includes('dispatch'))return
@@ -138,7 +138,7 @@ $('showPw').onclick=()=>{const i=$('password');i.type=i.type==='password'?'text'
 $('forgot').onclick=async e=>{e.preventDefault();const email=$('email').value.trim()||prompt('أدخل بريدك المسجّل')
   if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})
   toast(error?'تعذر الإرسال: '+error.message:'أُرسل رابط الاستعادة إلى بريدك — تفقّد الوارد أو الرسائل غير المرغوبة')}
-$('logout').onclick=async()=>{await sb.auth.signOut();sessionStorage.removeItem('viewAs');try{localStorage.removeItem('portal-theme')}catch(e){}location.hash='';location.reload()}
+$('logout').onclick=async()=>{await sb.auth.signOut();sessionStorage.removeItem('viewAs');try{localStorage.removeItem('portal-theme');localStorage.removeItem('portal-lang')}catch(e){}location.hash='';location.reload()}
 $('search').onclick=()=>window.openPalette&&window.openPalette()
 $('menu').onclick=()=>$('nav').classList.toggle('open')
 $('theme').onclick=()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(n);savePref({theme:n})}

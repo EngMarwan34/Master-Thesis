@@ -113,7 +113,35 @@ document.addEventListener('click',async e=>{const t=e.target
   if(t.dataset.delm&&confirm('حذف هذا القسم نهائياً؟ ستُزال صلاحيات الوصول إليه من الجميع.')){const {error}=await sb.from('portal_modules').delete().eq('id',t.dataset.delm);toast(error?'تعذر الحذف':'تم الحذف');await refresh()}
   if(t.dataset.savem){const c=t.closest('.card'),g=k=>c.querySelector('[data-k='+k+']'),p={title:g('title').value.trim(),description:g('description').value.trim(),sort:+g('sort').value||0,enabled:g('enabled').checked};if(g('url'))p.url=g('url').value.trim();if(g('content'))p.content=g('content').value
     const {error}=await sb.from('portal_modules').update(p).eq('id',t.dataset.savem);toast(error?'تعذر الحفظ':'تم الحفظ — حدّث الصفحة لرؤية التغيير')}
-  if(t.closest('#tabs')&&t.dataset.t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));['users','modules','brand','lists','mail'].forEach(id=>$('#'+id).hidden=id!==t.dataset.t)
-    if(t.dataset.t==='brand')renderBrand();if(t.dataset.t==='lists')renderLists();if(t.dataset.t==='mail')renderMail()}})
+  if(t.closest('#tabs')&&t.dataset.t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));['users','modules','brand','lists','mail','glossary'].forEach(id=>$('#'+id).hidden=id!==t.dataset.t)
+    if(t.dataset.t==='brand')renderBrand();if(t.dataset.t==='lists')renderLists();if(t.dataset.t==='mail')renderMail();if(t.dataset.t==='glossary')renderGlossary()}})
 $('#newUser').onclick=()=>userForm(null)
 refresh()
+
+/* ===== القاموس: ترجمة أسماء العملاء والفنادق والأجهزة والمواقع والموظفين (عربي ↔ English) ===== */
+const KINDS={client:'عميل / فندق',asset:'جهاز',location:'موقع',person:'موظف',other:'تصنيف / حالة',ui:'واجهة'}
+let gl={rows:[],miss:[],q:'',f:'all'}
+async function renderGlossary(){
+  const box=$('#glossary');box.innerHTML='<p class="hint">جارٍ التحميل…</p>'
+  const [a,b]=await Promise.all([sb.from('i18n_terms').select('*').order('kind').order('ar').limit(5000),sb.rpc('i18n_missing')])
+  if(a.error){box.innerHTML='<p class="hint">تعذر التحميل: '+esc(a.error.message)+'</p>';return}
+  gl.rows=a.data||[];gl.miss=b.data||[];drawGlossary()}
+function drawGlossary(){
+  const q=gl.q.trim().toLowerCase(),rows=gl.rows.filter(r=>(gl.f==='all'||(gl.f==='review'?!r.reviewed:r.kind===gl.f))&&(!q||(r.ar+' '+r.en).toLowerCase().includes(q))).slice(0,300)
+  const miss=gl.miss.filter(m=>!q||m.ar.toLowerCase().includes(q)).slice(0,200)
+  $('#glossary').innerHTML='<p class="hint">كل اسم هنا يُعرض بلغة كل مستخدم تلقائياً في كل الصفحات. الأسماء بالحروف اللاتينية تُعرض بالعربية عند اختيار العربية.</p>'
+   +'<div class="card" style="display:grid;gap:8px"><div class="two" style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><input id="gq" type="search" placeholder="ابحث بالعربية أو الإنجليزية…" value="'+esc(gl.q)+'"><select id="gf"><option value="all">كل الأنواع</option><option value="review"'+(gl.f==='review'?' selected':'')+'>غير مراجَع</option>'+Object.keys(KINDS).map(k=>'<option value="'+k+'"'+(gl.f===k?' selected':'')+'>'+KINDS[k]+'</option>').join('')+'</select></div>'
+   +'<div class="two" style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px"><input id="nar" placeholder="العربية"><input id="nen" placeholder="English" dir="ltr"><select id="nk">'+Object.keys(KINDS).filter(k=>k!=='ui').map(k=>'<option value="'+k+'">'+KINDS[k]+'</option>').join('')+'</select><button class="primary" id="nadd">+ إضافة</button></div></div>'
+   +(miss.length?'<div class="sec"><h2>بيانات بلا ترجمة ('+gl.miss.length+')</h2></div><div class="card" style="display:grid;gap:8px">'+miss.map(m=>'<div style="display:grid;grid-template-columns:2fr 2fr auto;gap:8px;align-items:center"><span>'+esc(m.ar)+' <small class="hint">'+(KINDS[m.kind]||'')+'</small></span><input data-mar="'+esc(m.ar)+'" data-mk="'+m.kind+'" dir="ltr" placeholder="English"><button data-msave="1">حفظ</button></div>').join('')+'</div>':'<p class="hint">✓ كل بيانات الأسماء لها ترجمة.</p>')
+   +'<div class="sec"><h2>القاموس ('+gl.rows.length+')</h2></div><div class="card" style="display:grid;gap:6px">'+(rows.length?rows.map(r=>'<div style="display:grid;grid-template-columns:2fr 2fr 110px 70px auto;gap:6px;align-items:center" data-t="'+esc(r.ar)+'"><span>'+esc(r.ar)+'</span><input data-en value="'+esc(r.en)+'" dir="ltr"><small class="hint">'+(KINDS[r.kind]||r.kind)+'</small><label style="display:flex;gap:4px;align-items:center;font-size:12px"><input type="checkbox" data-rv '+(r.reviewed?'checked':'')+' style="width:auto;min-height:0"> مراجَع</label><button data-gdel class="danger" style="padding:2px 10px;min-height:30px">×</button></div>').join(''):'<p class="hint">لا نتائج.</p>')+(gl.rows.length>300&&!q?'<p class="hint">يُعرض أول 300؛ استخدم البحث.</p>':'')+'</div>'}
+async function saveTerm(ar,en,kind,reviewed){const {error}=await sb.from('i18n_terms').upsert({ar,en,kind,reviewed,updated_at:new Date().toISOString()});if(error){toast('تعذر الحفظ: '+error.message);return false}
+  try{localStorage.removeItem('i18n-gl')}catch(e){};window.I18N&&I18N.reloadTerms();return true}
+document.addEventListener('input',e=>{if(e.target.id==='gq'){gl.q=e.target.value;clearTimeout(drawGlossary.t);drawGlossary.t=setTimeout(()=>{drawGlossary();const i=$('#gq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)}})
+document.addEventListener('change',async e=>{const t=e.target
+  if(t.id==='gf'){gl.f=t.value;drawGlossary();return}
+  const row=t.closest('[data-t]');if(!row)return;const r=gl.rows.find(x=>x.ar===row.dataset.t);if(!r)return
+  if(t.hasAttribute('data-en')||t.hasAttribute('data-rv')){const en=row.querySelector('[data-en]').value.trim(),rv=row.querySelector('[data-rv]').checked;if(!en)return toast('اكتب الترجمة');if(await saveTerm(r.ar,en,r.kind,rv)){r.en=en;r.reviewed=rv;toast('تم الحفظ')}}})
+document.addEventListener('click',async e=>{const t=e.target
+  if(t.id==='nadd'){const ar=$('#nar').value.trim(),en=$('#nen').value.trim(),k=$('#nk').value;if(!ar||!en)return toast('أدخل العربية والإنجليزية');if(await saveTerm(ar,en,k,true)){toast('تمت الإضافة');renderGlossary()}}
+  if(t.dataset&&t.dataset.msave){const i=t.previousElementSibling,en=i.value.trim();if(!en)return toast('اكتب الترجمة');if(await saveTerm(i.dataset.mar,en,i.dataset.mk,true)){toast('تم الحفظ');renderGlossary()}}
+  if(t.hasAttribute&&t.hasAttribute('data-gdel')){const row=t.closest('[data-t]');if(!confirm('حذف هذه الترجمة؟'))return;const {error}=await sb.from('i18n_terms').delete().eq('ar',row.dataset.t);if(error)return toast('تعذر الحذف');try{localStorage.removeItem('i18n-gl')}catch(e2){};gl.rows=gl.rows.filter(x=>x.ar!==row.dataset.t);drawGlossary();toast('تم الحذف')}})

@@ -9,30 +9,28 @@
   const LS='portal-lang',AR=/[\u0600-\u06FF]/,EN=/[A-Za-z]/
   let lang='ar';try{lang=localStorage.getItem(LS)==='en'?'en':'ar'}catch(e){}
   const UI=window.I18N_UI||{},GL={},GLR={},cache={en:new Map(),ar:new Map()}
-  let reUI=null,reGL=null,glKeys=[]
+  let reALL=null,ALL={}
   const norm=s=>s.replace(/[\u0640\u200f\u200e]/g,'').replace(/\s+/g,' ').trim()
   const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
   const B=['(?<![\\u0600-\\u06FF])','(?![\\u0600-\\u06FF])']
   function build(){
-    const uk=Object.keys(UI).filter(k=>k&&AR.test(k)).sort((a,b)=>b.length-a.length)
-    reUI=uk.length?new RegExp(B[0]+'(?:'+uk.map(esc).join('|')+')'+B[1],'g'):null
-    glKeys=Object.keys(GL).sort((a,b)=>b.length-a.length)
-    reGL=glKeys.length?new RegExp(B[0]+'(?:'+glKeys.map(esc).join('|')+')'+B[1],'g'):null
+    ALL={...UI,...GL}   // أسماء البيانات (القاموس) لها الأولوية على قاموس الواجهة
+    const ks=Object.keys(ALL).filter(k=>k&&AR.test(k)).sort((a,b)=>b.length-a.length)   // الأطول أولاً: «معدات طبخ» قبل «طبخ»
+    reALL=ks.length?new RegExp(B[0]+'(?:'+ks.map(esc).join('|')+')'+B[1],'g'):null
     cache.en.clear();cache.ar.clear()
   }
-  const PAT=[[/(\d+)\s*يوم/g,(m,n)=>n+(n==1?' day':' days')]]
+  const PAT=[[/(\d+)\s+day\b/g,(m,n)=>n+(n==1?' day':' days')]]
   const digits=s=>s.replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-1776)).replace(/،/g,',').replace(/؟/g,'?').replace(/؛/g,';')
   function toEn(s){
     const k=norm(s);if(!k)return s
     if(cache.en.has(k)){const v=cache.en.get(k);return v==null?s:lead(s)+v+trail(s)}
-    let out=UI[k]??GL[k]
+    let out=GL[k]??UI[k]
     if(out==null&&AR.test(k)){
-      out=k
+      out=reALL?k.replace(/(^|\s)و\s*(?=\d)/g,'$1+').replace(reALL,m=>ALL[m]??m):k
       PAT.forEach(([r,f])=>out=out.replace(r,f))
-      if(reGL)out=out.replace(reGL,m=>GL[m]??m)
-      if(reUI)out=out.replace(reUI,m=>UI[m]??m)
+      if(AR.test(out))out=k          // ترجمة جزئية تُربك القارئ: نُبقي الأصل العربي حتى تكتمل ترجمته (راجع «القاموس»)
     }
-    out=digits(out??k)
+    out=AR.test(out)?out:digits(out??k)
     cache.en.set(k,out===k?null:out)
     return out===k?s:lead(s)+out+trail(s)
   }

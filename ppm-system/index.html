@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-i18n-dir-off>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -137,6 +137,7 @@ th{color:var(--muted);font-size:12px;font-weight:600}
 <body>
 <div id="app"></div>
 <script src="../lib/nav.js"></script>
+<script src="../lib/i18n-dict.js"></script><script src="../lib/i18n.js"></script>
 <script src="professional.js"></script>
 <script src="workflow.js"></script>
 <script src="settings.js"></script>
@@ -288,7 +289,7 @@ function shell(title, html, bar=""){
   workspaceEnhance();
   if(window.animNums)animNums(app);
 }
-const back = h => `<button class="btn quiet sm" onclick="navHash='${h}'">رجوع</button>`;
+const back = h => { if(me&&me.role==="client"&&String(h).startsWith("#/client/")) h="#/"; return `<button class="btn quiet sm" onclick="navHash='${h}'">رجوع</button>`; };
 
 async function route(){
   if(scanner){ try{await scanner.stop()}catch(e){} scanner=null; }
