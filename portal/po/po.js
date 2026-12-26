@@ -17,7 +17,7 @@ const num=v=>v===''||v==null?0:Number(v)
 const stOf=(q,s)=>s>=q&&q>0?'تم التوريد':s>0?'توريد جزئي':'لم يتم التوريد'
 let customers=[],pos=[],items=[],poAssets=[],q=''
 const route=()=>{const h=location.hash.slice(1).split('=');return {k:h[0],id:h[1]}}
-function go(h){location.hash=h}
+function go(h){navHash=h}
 addEventListener('hashchange',render)
 async function guard(p){const r=await p;if(r.error){if(/permission|policy|denied/i.test(r.error.message||''))$('#app').innerHTML='<p class="empty">ليست لديك صلاحية على هذا القسم.</p>';throw r.error}return r.data||[]}
 function dlg(html,onsubmit){$('#dform').innerHTML=html+'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">حفظ</button></div>'

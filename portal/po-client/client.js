@@ -19,7 +19,7 @@ const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate
 let pos=[],items=[],assetsByPo={},cname='',custs={}
 const route=()=>{const h=location.hash.slice(1).split('=');return {k:h[0],id:h[1]}}
 addEventListener('hashchange',render)
-document.addEventListener('click',e=>{const p=e.target.closest('tr[data-p]');if(p)location.hash='p='+p.dataset.p})
+document.addEventListener('click',e=>{const p=e.target.closest('tr[data-p]');if(p)navHash='p='+p.dataset.p})
 async function load(){
   const [a,b,c,d]=await Promise.all([
     sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at,delivered_at,delivery_note,po_file_path,po_file_name,invoice_file_path,invoice_file_name,signature_path,signed_by,signer_title,signed_at').order('po_date',{ascending:false}),

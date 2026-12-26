@@ -136,6 +136,7 @@ th{color:var(--muted);font-size:12px;font-weight:600}
 </head>
 <body>
 <div id="app"></div>
+<script src="../lib/nav.js"></script>
 <script src="professional.js"></script>
 <script src="workflow.js"></script>
 <script src="settings.js"></script>
@@ -245,7 +246,7 @@ async function doForgotPassword(){
   if(error) return toast("تعذر إرسال رابط الاستعادة: "+error.message);
   toast("أُرسل رابط استعادة كلمة المرور إلى بريدك — تفقّد الوارد أو الـSpam", 4500);
 }
-async function logout(){ await sb.auth.signOut(); location.hash=""; location.reload(); }
+async function logout(){ await sb.auth.signOut(); navHash=""; location.reload(); }
 
 /* ---------------------- تعيين كلمة مرور جديدة (رابط الاستعادة) ---------------------- */
 function resetPasswordScreen(){
@@ -267,7 +268,7 @@ async function doResetPassword(){
   const {error} = await sb.auth.updateUser({password:p1});
   if(error) return toast("تعذر الحفظ: "+error.message);
   toast("تم تعيين كلمة المرور بنجاح");
-  location.hash="";
+  navHash="";
   setTimeout(()=>location.reload(), 1200);
 }
 
@@ -287,7 +288,7 @@ function shell(title, html, bar=""){
   workspaceEnhance();
   if(window.animNums)animNums(app);
 }
-const back = h => `<button class="btn quiet sm" onclick="location.hash='${h}'">رجوع</button>`;
+const back = h => `<button class="btn quiet sm" onclick="navHash='${h}'">رجوع</button>`;
 
 async function route(){
   if(scanner){ try{await scanner.stop()}catch(e){} scanner=null; }
@@ -311,8 +312,8 @@ async function route(){
 /* ---------------------- الوصول عبر مسح ملصق QR ---------------------- */
 async function scanPage(code){
   const {data:a} = await sb.from("assets").select("*").eq("qr_code",code).maybeSingle();
-  if(!a){ toast("هذا الرمز غير معروف أو لا يخص فرعك"); return location.hash="#/"; }
-  if(me.role==="client"){ return location.hash="#/client/"+a.client_id; }
+  if(!a){ toast("هذا الرمز غير معروف أو لا يخص فرعك"); return navHash="#/"; }
+  if(me.role==="client"){ return navHash="#/client/"+a.client_id; }
 
   // فني/مشرف: افتح زيارة اليوم المفتوحة لهذا العميل أو ابدأ واحدة، ثم افتح بطاقة الجهاز مباشرة
   const today = todayISO();
@@ -326,11 +327,11 @@ async function scanPage(code){
   }
   if(!v){
     const {data:nv,error} = await sb.from("visits").insert({client_id:a.client_id,technician_id:me.id}).select().single();
-    if(error){ toast("تعذر بدء الزيارة: "+error.message); return location.hash="#/"; }
+    if(error){ toast("تعذر بدء الزيارة: "+error.message); return navHash="#/"; }
     v = nv;
   }
   sessionStorage.setItem("openAssetAfterLoad", a.id);
-  location.hash = "#/visit/"+v.id;
+  navHash = "#/visit/"+v.id;
 }
 
 /* ---------------------- الرئيسية ---------------------- */
@@ -354,7 +355,7 @@ async function homePage(){
     if(personal.notifications&&myDue.length)body+=`<section class="card priority-card"><h3>${tr('مواعيد تحتاج انتباهك','Visits needing attention')}</h3><div class="list">${myDue.slice(0,5).map(r=>`<a class="item" href="#/schedule/${r.contracts.client_id}"><strong data-user-content>${esc(r.contracts.clients.name_ar)}</strong><span>${fmt(r.due_date)}</span></a>`).join('')}</div></section>`;
     body += `<div class="card"><h3>مهامي المفتوحة</h3>
       ${myOpen.length?`<div class="list" style="margin-top:10px">${myOpen.map(v=>`
-        <button class="item" onclick="location.hash='#/visit/${v.id}'">
+        <button class="item" onclick="navHash='#/visit/${v.id}'">
           <span class="edge" style="background:${v.visit_type==="emergency"?"var(--down)":"var(--brand)"}"></span>
           <span class="body"><span class="t">${v.visit_type==="emergency"?"⚡ طارئة — ":""}${esc(v.clients?.name_ar||"")}</span>
           <span class="s">${v.visit_type==="emergency"?esc(v.target_asset?.name_ar||"")+" · ":""}${v.status==="rejected"?"أُعيدت للتعديل":"قيد التنفيذ"}</span></span>
@@ -377,7 +378,7 @@ async function homePage(){
     body += `<section id="dashboardPriority" class="card priority-card" hidden><div class="spread"><h3>${tr('الأولوية الآن','Priority now')}</h3><a class="btn quiet sm" href="#/schedule">${tr('عرض المواعيد','View schedule')}</a></div>${due.length?`<p>${tr('زيارات متأخرة تحتاج إعادة جدولة أو بدء التنفيذ','Overdue visits need rescheduling or action')}</p><div class="list">${due.slice(0,5).map(r=>`<a class="item" href="#/schedule/${r.contracts.client_id}"><strong data-user-content>${esc(r.contracts.clients.name_ar)}</strong><span class="status-tag danger">${fmt(r.due_date)}</span></a>`).join('')}</div>`:`<p class="muted">${tr('لا توجد زيارات متأخرة. راجع التقارير والأعطال التالية.','No overdue visits. Review the reports and faults below.')}</p>`}</section>`;
     body += `<div class="card"><h3>زيارات بانتظار الاعتماد</h3>
       ${pending.length?`<div class="list" style="margin-top:10px">${pending.map(v=>`
-        <button class="item" onclick="location.hash='#/review/${v.id}'">
+        <button class="item" onclick="navHash='#/review/${v.id}'">
           <span class="edge" style="background:var(${v.visit_type==="emergency"?"--down":"--maint"})"></span>
           <span class="body"><span class="t">${v.visit_type==="emergency"?"⚡ طارئة — ":""}${esc(v.clients?.name_ar||"")}</span>
           <span class="s">زيارة ${fmt(v.visit_date)} · أُرسلت ${fmt(v.check_out)}</span></span>
@@ -391,7 +392,7 @@ async function homePage(){
       ${me.role==="supervisor"?`<button class="btn ghost sm" onclick="newClient()">عميل جديد</button>`:""}</div>
     <div class="search-field">${icon("search")}<input type="search" placeholder="ابحث عن عميل أو مدينة…" aria-label="البحث عن عميل" oninput="filterClients(this.value)"></div>
     ${clients.length?`<div id="clientList" class="list" style="margin-top:10px">${clients.map(c=>`
-      <button class="item" data-search="${esc(c.name_ar+' '+(c.city||''))}" onclick="location.hash='#/client/${c.id}'">
+      <button class="item" data-search="${esc(c.name_ar+' '+(c.city||''))}" onclick="navHash='#/client/${c.id}'">
         <span class="edge" style="background:var(--brand)"></span>
         <span class="body"><span class="t">${esc(c.name_ar)}</span>
         <span class="s">${esc(c.type||"")} ${c.city?"· "+esc(c.city):""}</span></span>
@@ -460,7 +461,7 @@ async function clientHome(){
   const names = {};
   if(ids.length){ const {data:as=[]} = await sb.from("assets").select("id,name_ar,asset_no").in("id",ids); as.forEach(a=>names[a.id]=a.name_ar+(a.asset_no?" · "+a.asset_no:"")); }
   const row = (v,emg) => `
-      <button class="item" onclick="location.hash='#/report/${v.id}'">
+      <button class="item" onclick="navHash='#/report/${v.id}'">
         <span class="edge" style="background:${emg?"var(--down)":"var(--ok)"}"></span>
         <span class="body"><span class="t">${emg?"⚡ ":""}${tr("تقرير","Report")} ${esc(v.report_no||"")}</span>
         <span class="s">${multi&&v.clients?esc(v.clients.name_ar)+" · ":""}${emg&&names[v.target_asset_id]?esc(names[v.target_asset_id])+" · ":""}${tr("زيارة","Visit")} ${fmt(v.visit_date)}</span></span><span class="muted">›</span></button>`;
@@ -507,7 +508,7 @@ async function clientPage(id){
   const isSup = me.role==="supervisor";
   let body = `<div class="spread" style="margin-bottom:12px">${back("#/")}
     ${staff?`<div class="row">
-      <button class="btn ghost sm" onclick="location.hash='#/labels/${id}'">ملصقات QR</button>
+      <button class="btn ghost sm" onclick="navHash='#/labels/${id}'">ملصقات QR</button>
       <button class="btn ghost sm" onclick="importExcel()">استيراد Excel</button>
       ${isSup?`<a class="btn ghost sm" href="#/schedule/${id}">جدولة الوقائية</a><button class="btn quiet sm" onclick="editClient()">تعديل العميل</button>
       <button class="btn quiet sm" style="color:var(--down)" onclick="deleteClient('${id}')">حذف العميل</button>`:""}
@@ -580,7 +581,7 @@ async function deleteClient(id){
   if(prompt('للتأكيد النهائي، اكتب كلمة "حذف" بالضبط:') !== "حذف") return toast("أُلغيت العملية");
   const {error} = await sb.from("clients").delete().eq("id",id);
   if(error) return toast("تعذر الحذف: "+error.message);
-  toast("تم حذف العميل"); location.hash="#/";
+  toast("تم حذف العميل"); navHash="#/";
 }
 
 /* ---------------------- تعديل/حذف الجهاز ---------------------- */
@@ -722,7 +723,7 @@ async function startVisit(clientId, scheduleId=null){
   if(row&&!row.technician_id&&!row.scheduled_visit_technicians?.length)return chooseVisitTeam(clientId,scheduleId);
   const {data,error}=await sb.rpc('start_preventive_visit',{p_client_id:clientId,p_schedule_id:scheduleId});
   if(error)return toast('تعذر بدء الزيارة: '+error.message);
-  location.hash='#/visit/'+data;
+  navHash='#/visit/'+data;
 }
 
 async function loadVisit(id){
@@ -812,7 +813,7 @@ async function toggleScan(){
   }catch(e){ scanner=null; toast("تعذر فتح الكاميرا. اختر الجهاز من القائمة."); }
 }
 
-async function addAssetInVisit(){ window._client = window._v.clients; await addAsset(); location.hash="#/visit/"+window._v.id; route(); }
+async function addAssetInVisit(){ window._client = window._v.clients; await addAsset(); navHash="#/visit/"+window._v.id; route(); }
 
 /* ---------------------- بيانات تذكرة CRM وعرض السعر ---------------------- */
 function editCrmInfo(){
@@ -1061,7 +1062,7 @@ async function finishVisit(){
     recommendations:rec, reject_reason:null}).eq("id",v.id);
   if(error) return toast("تعذر الإرسال: "+error.message);
   toast("أُرسلت الزيارة للاعتماد");
-  location.hash = "#/client/"+v.client_id;
+  navHash = "#/client/"+v.client_id;
 }
 
 /* ---------------------- المراجعة والاعتماد ---------------------- */
@@ -1145,7 +1146,7 @@ async function approveVisit(id){
       parts:$('#parts_'+i.id)?.value??i.parts_needed_text??''}));
     const {error}=await sb.rpc('approve_visit',{p_visit_id:id,p_recommendations:$('#rec')?.value||'',p_items:items});
     if(error) throw error;
-    location.hash='#/report/'+id;
+    navHash='#/report/'+id;
   }catch(e){toast('تعذر الاعتماد: '+e.message,5000);}
   finally{window._approving=false;}
 }
@@ -1153,7 +1154,7 @@ async function rejectVisit(id){
   const why = prompt("سبب الإعادة للفني"); if(!why) return;
   const {error} = await sb.from("visits").update({status:"rejected",reject_reason:why}).eq("id",id);
   if(error) return toast("تعذر الحفظ: "+error.message);
-  toast("أُعيدت الزيارة للفني"); location.hash="#/";
+  toast("أُعيدت الزيارة للفني"); navHash="#/";
 }
 
 /* ---------------------- التقرير ---------------------- */

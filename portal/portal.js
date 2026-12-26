@@ -91,6 +91,12 @@ function recoveryScreen(){
     if(error){$('loginErr').hidden=false;$('loginErr').textContent='تعذّر الحفظ: '+error.message;return}
     location.hash='#/';location.reload()}
 }
+const frameHash=()=>{try{return $('frame').contentWindow.location.hash}catch(e){return ''}}
+const sameSub=(id,x,y)=>id==='ppm'?x.replace(/^#\/?/,'')===y.replace(/^#\/?/,''):x.replace(/^#/,'')===y.replace(/^#/,'')
+/* لا نستخدم frame.src بعد التحميل الأول: replace لا يضيف سجلاً، فيبقى زر الرجوع تحت سيطرة الغلاف وحده */
+function loadFrame(m,sub){const f=$('frame');f.removeAttribute('srcdoc');const u=new URL(m.src,location.href);let ok=false
+  try{const w=f.contentWindow;if(w){w.location.replace(u.pathname+u.search+(sub||''));ok=true}}catch(e){}
+  if(!ok)f.src=m.src+(sub||'')}
 function route(){
   const hm=location.hash.match(/^#\/(\w+)(?:\/(.+))?/)||[],id=hm[1]||'',rest=hm[2]||'',m=mine().find(x=>x.id===id&&!x.soon)
   const sub=rest?(id==='ppm'?'#/'+rest:'#'+rest.replace('/','=')):''
@@ -98,9 +104,14 @@ function route(){
   if(!m){$('frame').hidden=true;$('frame').dataset.id='';$('frame').removeAttribute('src');$('bar').hidden=true;$('home').hidden=false;document.title=prefs.language==='en'?'Al-Mohtaseb | Unified Portal':'المحتسب | البوابة الموحدة';return home()}
   $('home').hidden=true;$('frame').hidden=false;document.title=(prefs.language==='en'?'Al-Mohtaseb | ':'المحتسب | ')+mTitle(m)
   if($('frame').dataset.id!==m.id){$('frame').dataset.id=m.id;$('bar').hidden=false;$('frame').onload=()=>$('bar').hidden=true
-    if(m.custom){$('frame').removeAttribute('src');$('frame').srcdoc=pageDoc(m)}else{$('frame').removeAttribute('srcdoc');$('frame').src=m.src+sub}}
-  else if(sub){try{$('frame').contentWindow.location.hash=sub}catch(e){}}
+    if(m.custom){$('frame').removeAttribute('src');$('frame').srcdoc=pageDoc(m)}else loadFrame(m,sub)}
+  else if(!m.custom){const want=sub||(id==='ppm'?'#/':'#');if(!sameSub(id,frameHash(),want)){try{const w=$('frame').contentWindow;w.location.replace(w.location.pathname+w.location.search+want)}catch(e){}}}
 }
+/* صفحات الأقسام تُبلغ الغلاف بتنقّلها؛ الغلاف يضيف سجلاً واحداً فقط */
+addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||typeof e.data.portalNav!=='string')return
+  const id=$('frame').dataset.id;if(!id)return;const h=e.data.portalNav
+  const rest=id==='ppm'?h.replace(/^#\/?/,''):h.slice(1).replace('=','/'),nh='#/'+id+(rest?'/'+rest:'')
+  if(location.hash!==nh)location.hash=nh})
 function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false}),g=L().greet;return h<12?g[0]:h<18?g[1]:g[2]}
 const roleName=()=>me.role==='supervisor'&&me.scope==='limited'?L().lim:({supervisor:L().sup,technician:L().tech,client:L().client}[me.role]||'')
 async function home(){

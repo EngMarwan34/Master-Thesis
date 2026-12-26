@@ -13,3 +13,5 @@
 -- 038 (portal_038_multi_client_accounts): حساب عميل بعدة عملاء: profiles.client_id (الأساسي) + user_clients (الإضافيون)
 -- دوال: client_owns, can_see_client (محدّثة), client_can_see_po_customer (محدّثة), client_po_customers. سياسات visits/visit_items/photos تستخدم client_owns.
 -- 039 (portal_039_admin_audit): جدول admin_audit (يسجّل «دخول كمستخدم»). الدالة admin-users صارت تدعم action:'impersonate' (للمشرف الكامل، لحسابات العملاء والفنيين فقط).
+-- 041 (portal_041_visit_team_multi_client): visit_team يستخدم client_owns بدل my_client() ليعمل مع حسابات متعددة العملاء (فتح التقارير السابقة).
+-- 040 (portal_040_i18n_glossary): جدول قاموس الترجمة i18n_terms + دالة i18n_missing.

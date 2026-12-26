@@ -117,7 +117,7 @@ async function confirmPreventiveReset(event,id){
   const v=window._v;
   try{
     const {error}=await sb.rpc('reset_preventive_visit',{p_visit_id:id});if(error)throw error;
-    closeSheet();location.hash=v.scheduled_visit_id?'#/schedule':'#/client/'+v.client_id;
+    closeSheet();navHash=v.scheduled_visit_id?'#/schedule':'#/client/'+v.client_id;
     toast(tr('تم التراجع عن بدء الزيارة','Visit start reset'));
   }catch(e){
     recordError('reset-preventive-start',e);button.disabled=false;
@@ -204,7 +204,7 @@ async function chooseVisitTeam(clientId,scheduleId=null){
 async function beginTeamVisit(event,clientId,scheduleId=null){
   event.preventDefault();const team=selectedTechnicians();if(!team.length)return toast('اختر فنيًا واحدًا على الأقل');
   const button=event.target.querySelector('[type=submit]');button.disabled=true;
-  try{const {data,error}=await sb.rpc('start_preventive_visit',{p_client_id:clientId,p_technician_ids:team,...(scheduleId?{p_schedule_id:scheduleId}:{})});if(error)throw error;closeSheet();location.hash='#/visit/'+data;}
+  try{const {data,error}=await sb.rpc('start_preventive_visit',{p_client_id:clientId,p_technician_ids:team,...(scheduleId?{p_schedule_id:scheduleId}:{})});if(error)throw error;closeSheet();navHash='#/visit/'+data;}
   catch(e){toast('تعذر البدء: '+e.message);button.disabled=false;}
 }
 
