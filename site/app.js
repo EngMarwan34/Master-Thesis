@@ -55,8 +55,50 @@ const TERMS = [
  "على العميل استلام جهازه خلال 30 يوماً من تاريخ إشعاره بجاهزيته، وبعدها لا تتحمل الشركة مسؤولية الجهاز، ولها احتساب رسوم تخزين.",
  "يقتصر ضمان الإصلاح على القطع والأعمال المنفذة وللمدة المذكورة في الفاتورة، ولا يشمل سوء الاستخدام أو العبث أو أعطال الكهرباء والمياه.",
  "لا تتحمل الشركة مسؤولية أي ملحقات أو بيانات أو محتويات غير مدونة في هذه الورقة.",
- "لا يُسلَّم الجهاز إلا لحامل ورقة الاستلام الأصلية أو صورة منها، مع مطابقة رقم الورقة. وفي حال فقدها يُشترط إثبات الهوية وتعهد خطي.",
+ "لا يُسلَّم الجهاز إلا لمن يقدّم رمز التسليم المرسل إلى العميل على الواتساب مع رقم الإيصال. وفي حال فقد الرمز يُشترط إثبات الهوية وتسجيل سبب الاستثناء.",
+ "تُعدّ الصور الملتقطة عند الاستلام، والمرفقة بهذا الإيصال، دليلاً على حالة الجهاز وقت الاستلام، ويقرّ العميل بأن أي عيوب ظاهرة فيها كانت موجودة قبل الاستلام.",
  "توقيع العميل أدناه يعني اطلاعه على هذه الشروط وموافقته عليها."];
+const photoURL = new Map();   // مسار الصورة -> رابط (معاينة محلية أو رابط موقّع)
+const newDev = () => ({type:"", brand:"", serial:"", access:"", fault:"", cond:"", photos:[]});
+const dvT = (i,n,l,v) => `<label>${l}<input data-dv="${i}" data-f="${n}" value="${esc(v[n])}"></label>`;
+const dvA = (i,n,l,v) => `<label class="w">${l}<textarea data-dv="${i}" data-f="${n}" rows="2">${esc(v[n])}</textarea></label>`;
+function photoBox(key, list) {
+  list = list || [];
+  return `<div class="phbox"><div class="hint" style="margin:6px 0 4px">الصور: <b>${list.length}</b> / 8 (الحد الأدنى 2)${list.length < 2 ? ' <span style="color:#d0495c">— مطلوب</span>' : ""}</div><div class="phg">` +
+   list.map((p,j) => `<div class="phi"><img data-ph="${esc(p.p)}" src="${photoURL.get(p.p)||""}" alt=""><button type="button" class="phx" data-ra="rmph:${key}:${j}" title="إزالة">×</button><input data-pn="${key}:${j}" placeholder="ملاحظة (مثل: خدش بالباب)" value="${esc(p.note)}"></div>`).join("") +
+   (list.length < 8 ? `<button type="button" class="phadd" data-ra="photo:${key}">📷<br>إضافة صورة</button>` : "") + `</div></div>`;
+}
+async function hydrate(root) {   // يجلب روابط الصور المحفوظة (موقّعة) ويضعها في الوسوم الفارغة
+  const imgs = [...root.querySelectorAll("img[data-ph]")].filter(i => !i.getAttribute("src"));
+  await Promise.all(imgs.map(async i => { const p = i.dataset.ph; if (!photoURL.has(p) && sb) { const {data} = await sb.storage.from("receipt-photos").createSignedUrl(p, 3600); if (data) photoURL.set(p, data.signedUrl); } if (photoURL.get(p)) i.src = photoURL.get(p); }));
+}
+function pickPhoto(cb) { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.setAttribute("capture", "environment"); i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }
+async function compress(file) {
+  const bmp = await createImageBitmap(file, {imageOrientation: "from-image"}).catch(() => null);
+  let w, h, src; if (bmp) { w = bmp.width; h = bmp.height; src = bmp; } else { src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); w = src.width; h = src.height; }
+  const k = Math.min(1, 1600 / Math.max(w, h)), cv = document.createElement("canvas"); cv.width = Math.round(w*k); cv.height = Math.round(h*k);
+  cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
+  return new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.8));
+}
+async function addPhoto(d, list, file) {
+  if (list.length >= 8) return;
+  $("#msg").textContent = "جاري رفع الصورة…";
+  try {
+    const blob = await compress(file), buf = await blob.arrayBuffer();
+    const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(x => x.toString(16).padStart(2, "0")).join("");
+    const path = `${d.rid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+    const {error} = await sb.storage.from("receipt-photos").upload(path, blob, {contentType: "image/jpeg"}); if (error) throw error;
+    photoURL.set(path, URL.createObjectURL(blob)); list.push({p: path, sha, note: ""});
+    $("#msg").textContent = ""; save(); buildPanel(); draw();
+  } catch (e) { $("#msg").textContent = "تعذر رفع الصورة: " + (e.message || e); }
+}
+const waPhone = p => { let n = String(p || "").replace(/\D/g, ""); if (n.startsWith("00")) n = n.slice(2); if (n.length === 10 && n[0] === "0") n = "966" + n.slice(1); else if (n.length === 9 && n[0] === "5") n = "966" + n; return n.length >= 11 ? n : ""; };
+const receiptLink = d => { const u = new URL("../r/", location.href); u.searchParams.set("id", docs.receipt ? docs.receipt.id : ""); u.searchParams.set("t", d.token || ""); return u.href; };
+function shareWhatsApp(d) {
+  const n = waPhone(d.cphone); if (!n) { $("#msg").textContent = "رقم الجوال غير صحيح"; return; }
+  const msg = `مرحباً ${d.cname}،\nتم استلام ${d.devs.length > 1 ? "أجهزتكم" : "جهازكم"} لدى شركة المحتسب.\nرقم الإيصال: ${docs.receipt.no}\nرمز التسليم: ${d.code}\n(احتفظ بالرمز، يُطلب عند استلام ${d.devs.length > 1 ? "الأجهزة" : "الجهاز"})\nيمكنكم الاطلاع على الإقرار وصور الجهاز من الرابط:\n${receiptLink(d)}`;
+  window.open("https://wa.me/" + n + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
+}
 const FORMS = {
  meals: {
   title: "بدل وجبة", file: "بدل_وجبة",
@@ -146,63 +188,96 @@ const FORMS = {
  }
  ,
  receipt: {
-  title: "استلام جهاز", file: "استلام_جهاز",
-  fields: [["date","التاريخ","date","today"],["rdate","تاريخ التسليم","date","today"]],
+  title: "استلام جهاز", file: "استلام_جهاز", saveLabel: "إصدار الإيصال وحفظه",
+  fields: [["date","التاريخ","date","today"],["cname","",""],["cphone","",""],["ccompany","",""],["cid","",""],["rcv","",""],["sig","",""]],
   nrows: 0,
+  init(o) { o.rid = crypto.randomUUID(); o.devs = [newDev()]; o.delivery = {photos: [], mode: "code"}; },
   panel(d) {
-    const T = (n,l,w,t="text") => `<label class="${w||""}">${l}<input data-f="${n}" type="${t}" value="${esc(d[n])}"></label>`;
-    const A = (n,l) => `<label class="w">${l}<textarea data-f="${n}" rows="2">${esc(d[n])}</textarea></label>`;
-    const pad = (k) => `<div class="w"><canvas class="sigc" data-sig="${k}"></canvas><div><button type="button" class="sec add" data-clr="${k}">مسح التوقيع</button></div></div>`;
-    const delivered = !!(d.dsig && d.rname);
-    return `<h3>بيانات العميل</h3><div class="g">${T("date","التاريخ","","date")}${T("cname","اسم العميل *")}${T("cphone","رقم الجوال")}${T("ccompany","الجهة / الشركة")}${T("cid","رقم الهوية (اختياري)")}${T("rcv","الموظف المستلم")}</div>
-    <h3>بيانات الجهاز</h3><div class="g">${T("dtype","نوع الجهاز *")}${T("brand","الماركة / الموديل")}${T("dserial","الرقم التسلسلي للجهاز")}${T("access","الملحقات المستلمة")}${A("fault","وصف العطل كما ذكره العميل")}${A("cond","الحالة الظاهرية للجهاز عند الاستلام")}</div>
-    <h3>الشروط والأحكام</h3><div class="tbox"><ol>${TERMS.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>
-    <h3>توقيع العميل بالموافقة على الشروط *</h3><div class="g">${pad("sig")}</div>
-    <h3>تسليم الجهاز (على نفس ورقة الاستلام)</h3>` + (docs.receipt ? `${delivered ? `<div class="okbox">✓ تم تسجيل التسليم. احفظ لتحديث الورقة.</div>` : `<div class="hint" style="margin:0 0 8px">لا يُسلَّم الجهاز إلا بإبراز ورقة الاستلام أو صورة منها. تحقق من رقم الورقة <b>${esc(docs.receipt.no)}</b> قبل التسليم.</div>`}
-     <div class="g">${T("rname","اسم المستلم")}${T("rid","رقم هوية المستلم")}<label>طريقة الاسترجاع<select data-f="rmode"><option value="">— اختر —</option>${["بإبراز الورقة الأصلية","بصورة من الورقة"].map(x => `<option ${d.rmode===x?"selected":""}>${x}</option>`).join("")}</select></label>${T("rdate","تاريخ التسليم","","date")}${T("dby","الموظف المسلِّم")}${A("rnote","ملاحظات التسليم")}${pad("dsig")}</div>` : `<div class="hint">احفظ ورقة الاستلام أولاً (زر حفظ وتنزيل PDF)، ثم يظهر هنا نموذج التسليم.</div>`);
+    const locked = !!d.signed_at, delivered = !!d.delivered_at;
+    const T = (n,l,w,t="text",ex="") => `<label class="${w||""}">${l}<input data-f="${n}" type="${t}" value="${esc(d[n])}" ${ex}></label>`;
+    const sigPad = k => `<div class="w"><canvas class="sigc" data-sig="${k}"></canvas><div><button type="button" class="sec add" data-ra="clr:${k}">مسح التوقيع</button></div></div>`;
+    if (locked) {
+      const link = receiptLink(d);
+      let h = `<div class="okbox">✓ الإيصال <b>${esc(docs.receipt ? docs.receipt.no : "")}</b> مُصدر ومقفل (${esc(new Date(d.signed_at).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh"}))}). لا يمكن تعديل بيانات الاستلام أو الصور.</div>
+       <div class="g"><label class="w">العميل<input value="${esc(d.cname)} · ${esc(d.cphone)}" readonly></label></div>
+       <h3>إرسال الإيصال للعميل</h3><div class="g"><div class="w"><button type="button" class="go" style="padding:10px 18px;border-radius:12px" data-ra="wa">إرسال عبر واتساب</button> <button type="button" class="add" data-ra="copy">نسخ الرابط</button> <button type="button" class="add" data-ra="open">فتح الإيصال</button></div>
+       <div class="hint w">رمز التسليم للعميل: <b dir="ltr" style="font-size:18px">${esc(d.code)}</b> (يُرسل ضمن رسالة الواتساب، ويُطلب عند تسليم الجهاز)</div></div>`;
+      if (delivered) return h + `<div class="okbox">✓ تم تسليم الجهاز (${esc(new Date(d.delivered_at).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh"}))}) إلى ${esc(d.delivery.name)}.</div>`;
+      const dl = d.delivery || (d.delivery = {photos: [], mode: "code"});
+      h += `<h3>تسليم الجهاز</h3><div class="hint" style="margin:0 0 8px">صوّر الجهاز عند التسليم (2 إلى 8 صور) ثم اطلب من المستلم الرمز الذي وصله على الواتساب.</div>
+       <div class="g"><label>طريقة التحقق<select data-dl="1" data-f="mode"><option value="code" ${dl.mode==="code"?"selected":""}>برمز التسليم</option><option value="override" ${dl.mode==="override"?"selected":""}>فقد الرمز (استثناء)</option></select></label>
+       ${dl.mode === "override" ? `<label>رقم هوية المستلم *<input data-dl="1" data-f="id" value="${esc(dl.id)}"></label><label class="w">سبب الاستثناء *<input data-dl="1" data-f="note" value="${esc(dl.note)}"></label>` : `<label>رمز التسليم (4 أرقام) *<input data-dl="1" data-f="code" inputmode="numeric" maxlength="4" dir="ltr" value="${esc(dl.code)}"></label>`}
+       <label>اسم المستلم *<input data-dl="1" data-f="name" value="${esc(dl.name)}"></label><label>الموظف المسلِّم<input data-dl="1" data-f="by" value="${esc(dl.by)}"></label></div>
+       ${photoBox("x", dl.photos)}<div class="g">${sigPad("dsig")}</div>`;
+      return h;
+    }
+    return `<h3>بيانات العميل</h3><div class="g">${T("date","التاريخ","","date")}${T("cname","اسم العميل *")}${T("cphone","جوال العميل (واتساب) *","","tel",'dir="ltr" placeholder="05xxxxxxxx"')}${T("ccompany","الجهة / الشركة")}${T("cid","رقم الهوية (اختياري)")}${T("rcv","الموظف المستلم")}</div>`
+     + d.devs.map((v,i) => `<h3>الجهاز ${i+1}${d.devs.length>1 ? ` <button type="button" class="sec add" data-ra="deldev:${i}">حذف</button>` : ""}</h3><div class="g">${dvT(i,"type","نوع الجهاز *",v)}${dvT(i,"brand","الماركة / الموديل",v)}${dvT(i,"serial","الرقم التسلسلي",v)}${dvT(i,"access","الملحقات المستلمة",v)}${dvA(i,"fault","وصف العطل كما ذكره العميل",v)}${dvA(i,"cond","الحالة الظاهرية عند الاستلام (خدوش، كسور…)",v)}</div>${photoBox(i, v.photos)}`).join("")
+     + (d.devs.length < 10 ? `<button type="button" class="sec add" data-ra="adddev">+ إضافة جهاز آخر</button>` : "")
+     + `<h3>الشروط والأحكام</h3><div class="tbox"><ol>${TERMS.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>
+     <h3>توقيع العميل بالموافقة على الشروط وعلى حالة الجهاز الموثّقة بالصور *</h3><div class="g">${sigPad("sig")}</div>`;
   },
   bind(d) {
-    document.querySelectorAll("canvas.sigc").forEach(cv => {
-      const k = cv.dataset.sig, r = cv.getBoundingClientRect(), K = 2; cv.width = r.width*K; cv.height = r.height*K;
+    const panel = $("#panel");
+    hydrate(panel);
+    panel.onclick = async e => {
+      const b = e.target.closest("[data-ra]"); if (!b) return;
+      const [a, x, y] = b.dataset.ra.split(":");
+      if (a === "adddev") { d.devs.push(newDev()); }
+      else if (a === "deldev") { d.devs.splice(+x, 1); }
+      else if (a === "photo") { const ph = x === "x" ? d.delivery.photos : d.devs[+x].photos; pickPhoto(f => addPhoto(d, ph, f)); return; }
+      else if (a === "rmph") { (x === "x" ? d.delivery.photos : d.devs[+x].photos).splice(+y, 1); }
+      else if (a === "clr") { if (x === "dsig") d.delivery.sig = ""; else d[x] = ""; }
+      else if (a === "wa") { shareWhatsApp(d); return; }
+      else if (a === "copy") { try { await navigator.clipboard.writeText(receiptLink(d)); $("#msg").textContent = "تم نسخ الرابط ✓"; } catch { prompt("انسخ الرابط", receiptLink(d)); } return; }
+      else if (a === "open") { window.open(receiptLink(d), "_blank", "noopener"); return; }
+      else return;
+      save(); buildPanel(); draw();
+    };
+    panel.querySelectorAll("canvas.sigc").forEach(cv => {
+      const k = cv.dataset.sig, get = () => k === "dsig" ? d.delivery.sig : d[k], set = v => { if (k === "dsig") d.delivery.sig = v; else d[k] = v; };
+      const r = cv.getBoundingClientRect(), K = 2; cv.width = r.width*K; cv.height = r.height*K;
       const g = cv.getContext("2d"); g.scale(K,K); g.lineWidth = 2.2; g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#111";
-      if (d[k]) { const im = new Image(); im.onload = () => g.drawImage(im, 0, 0, r.width, r.height); im.src = d[k]; }
-      let on = false; const pt = e => { const b = cv.getBoundingClientRect(); return [e.clientX-b.left, e.clientY-b.top]; };
+      if (get()) { const im = new Image(); im.onload = () => g.drawImage(im, 0, 0, r.width, r.height); im.src = get(); }
+      let on = false; const pt = e => { const bb = cv.getBoundingClientRect(); return [e.clientX-bb.left, e.clientY-bb.top]; };
       cv.onpointerdown = e => { on = true; cv.setPointerCapture(e.pointerId); const [x,y] = pt(e); g.beginPath(); g.moveTo(x,y); g.lineTo(x+.1,y+.1); g.stroke(); };
       cv.onpointermove = e => { if (!on) return; const [x,y] = pt(e); g.lineTo(x,y); g.stroke(); };
-      cv.onpointerup = cv.onpointercancel = () => { if (!on) return; on = false; d[k] = cv.toDataURL("image/png"); save(); draw(); };
+      cv.onpointerup = cv.onpointercancel = () => { if (!on) return; on = false; set(cv.toDataURL("image/png")); save(); draw(); };
     });
-    document.querySelectorAll("[data-clr]").forEach(b => b.onclick = () => { d[b.dataset.clr] = ""; save(); buildPanel(); draw(); });
   },
   validate(d) {
-    if (!d.cname) return "أدخل اسم العميل";
-    if (!d.dtype) return "أدخل نوع الجهاز";
-    if (!d.sig) return "يلزم توقيع العميل على الشروط والأحكام";
-    if (d.rname || d.dsig || d.rmode) {
-      if (!docs.receipt) return "احفظ ورقة الاستلام أولاً قبل التسليم";
-      if (!d.rname) return "أدخل اسم مستلم الجهاز";
-      if (!d.rmode) return "اختر طريقة الاسترجاع (الورقة الأصلية أو صورة منها)";
-      if (!d.dsig) return "يلزم توقيع المستلم عند التسليم";
+    if (d.signed_at) {
+      if (d.delivered_at) return "سُلّم الجهاز مسبقاً";
+      const dl = d.delivery || {};
+      if (!dl.name) return "أدخل اسم المستلم";
+      if (dl.mode === "override") { if (!dl.id || !dl.note) return "عند فقد الرمز أدخل رقم الهوية وسبب الاستثناء"; }
+      else if (!/^\d{4}$/.test(dl.code || "")) return "أدخل رمز التسليم المكوّن من 4 أرقام";
+      if ((dl.photos || []).length < 2) return "صوّر الجهاز عند التسليم (صورتان على الأقل)";
+      if (!dl.sig) return "يلزم توقيع المستلم";
+      return null;
     }
+    if (!d.cname) return "أدخل اسم العميل";
+    if (!waPhone(d.cphone)) return "أدخل رقم جوال العميل لإرسال الإيصال بالواتساب";
+    for (const [i, v] of d.devs.entries()) {
+      if (!v.type) return `أدخل نوع الجهاز ${i+1}`;
+      if ((v.photos || []).length < 2) return `الجهاز ${i+1}: صوّره (صورتان على الأقل، حتى 8)`;
+    }
+    if (!d.sig) return "يلزم توقيع العميل";
     return null;
   },
   render(d) {
-    const dt = pd(d.date), rd = pd(d.rdate), delivered = !!(d.dsig && d.rname), no = docs.receipt ? docs.receipt.no : "—";
+    const no = docs.receipt ? docs.receipt.no : "—", dt = pd(d.date);
     const row = (a,b,c,e) => `<tr><td class="lb" style="width:16%">${a}</td><td style="width:34%">${esc(b)}</td><td class="lb" style="width:16%">${c}</td><td style="width:34%">${esc(e)}</td></tr>`;
+    const thumbs = ph => `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:3px 0">${(ph||[]).map(p => `<img data-ph="${esc(p.p)}" src="${photoURL.get(p.p)||""}" style="width:78px;height:58px;object-fit:cover;border:1px solid #888">`).join("")}</div>`;
     return `<img class="hd" src="${IMG.new}">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px"><div style="font-weight:700;font-size:22px">ورقة استلام جهاز <span style="font-family:serif;font-size:15px;color:#444">DEVICE RECEIPT</span></div>
-     <div style="direction:ltr;font-weight:700;font-size:16px;border:1.5px solid #000;border-radius:6px;padding:1px 12px">${esc(no)}</div></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px"><div style="font-weight:700;font-size:21px">إيصال استلام ${d.devs.length>1?"أجهزة":"جهاز"} <span style="font-family:serif;font-size:14px;color:#444">DEVICE RECEIPT</span></div><div style="direction:ltr;font-weight:700;font-size:16px;border:1.5px solid #000;border-radius:6px;padding:1px 12px">${esc(no)}</div></div>
     <table>${row("العميل", d.cname, "التاريخ", fmt(dt))}${row("الجوال", d.cphone, "الجهة / الشركة", d.ccompany)}${row("رقم الهوية", d.cid, "الموظف المستلم", d.rcv)}</table>
-    <table style="margin-top:6px">${row("نوع الجهاز", d.dtype, "الماركة / الموديل", d.brand)}${row("الرقم التسلسلي", d.dserial, "الملحقات المستلمة", d.access)}
-     <tr><td class="lb">وصف العطل</td><td colspan="3" style="text-align:right;height:38px">${esc(d.fault)}</td></tr><tr><td class="lb">حالة الجهاز عند الاستلام</td><td colspan="3" style="text-align:right;height:38px">${esc(d.cond)}</td></tr></table>
-    <div style="font-weight:700;margin:8px 0 2px;font-size:14px">الشروط والأحكام</div>
-    <ol style="margin:0;padding-right:20px;font-size:11px;line-height:1.55;text-align:right">${TERMS.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
-    <div style="display:flex;gap:30px;margin-top:8px;align-items:flex-end"><div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>توقيع العميل بالموافقة على الشروط</b><br>${esc(d.cname)}${d.sig ? `<img src="${d.sig}" style="height:56px;display:block">` : `<div style="height:56px"></div>`}</div>
-     <div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>الموظف المستلم</b><br>${esc(d.rcv)}<div style="height:56px"></div></div></div>
-    <div style="margin:10px 0 4px;border:2px solid #000;padding:3px 8px;font-weight:700;font-size:13px;text-align:center;background:#f2f2f2">لا يُسلَّم الجهاز إلا بإبراز هذه الورقة أو صورة منها</div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px"><div style="font-weight:700;font-size:16px">ورقة تسليم جهاز <span style="font-size:12px;color:#444">(على نفس ورقة الاستلام ${esc(no)})</span></div>${delivered ? `<div style="border:2px solid #1a7f4b;color:#1a7f4b;border-radius:6px;padding:0 12px;font-weight:700">تم التسليم</div>` : `<div style="color:#777;font-size:12px">لم يُسلَّم بعد</div>`}</div>
-    <table style="margin-top:4px">${row("اسم المستلم", d.rname, "رقم الهوية", d.rid)}${row("طريقة الاسترجاع", d.rmode, "تاريخ التسليم", delivered ? fmt(rd) : "")}${row("الموظف المسلِّم", d.dby, "ملاحظات", d.rnote)}</table>
-    <div style="display:flex;gap:30px;margin-top:6px"><div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>توقيع المستلم عند التسليم</b>${d.dsig ? `<img src="${d.dsig}" style="height:56px;display:block">` : `<div style="height:56px"></div>`}</div>
-     <div style="flex:1;border-top:1px solid #000;padding-top:2px;font-size:12px"><b>الموظف المسلِّم</b><div style="height:56px"></div></div></div>`;
+    ${d.devs.map((v,i) => `<table style="margin-top:6px">${row("الجهاز "+(i+1), v.type, "الماركة / الموديل", v.brand)}${row("الرقم التسلسلي", v.serial, "الملحقات", v.access)}<tr><td class="lb">العطل</td><td colspan="3" style="text-align:right">${esc(v.fault)}</td></tr><tr><td class="lb">الحالة عند الاستلام</td><td colspan="3" style="text-align:right">${esc(v.cond)}</td></tr></table>${thumbs(v.photos)}`).join("")}
+    <div style="font-weight:700;margin:6px 0 2px;font-size:13px">الشروط والأحكام</div>
+    <ol style="margin:0;padding-right:20px;font-size:10.5px;line-height:1.5;text-align:right">${(d.terms || TERMS).map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+    <div style="margin-top:6px;border-top:1px solid #000;padding-top:2px;font-size:12px;width:50%"><b>توقيع العميل</b> ${esc(d.cname)}${d.sig ? `<img src="${d.sig}" style="height:54px;display:block">` : `<div style="height:54px"></div>`}</div>
+    <div style="margin:6px 0;border:2px solid #000;padding:2px 8px;font-weight:700;font-size:12px;text-align:center;background:#f2f2f2">لا يُسلَّم الجهاز إلا برمز التسليم المرسل للعميل على الواتساب</div>
+    ${d.delivered_at ? `<div style="font-weight:700">✓ تم التسليم إلى ${esc(d.delivery.name)} · ${esc(new Date(d.delivered_at).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh"}))}</div>${thumbs(d.delivery.photos)}` : `<div style="color:#777;font-size:12px">لم يُسلَّم بعد</div>`}`;
   }
  }
 };
@@ -215,10 +290,12 @@ function blank(k) {
   const f = FORMS[k], o = {rows: emptyRows(f.nrows)};
   f.fields.forEach(x => o[x[0]] = x[3] === "today" ? today() : (x[3] || ""));
   if (f.customers) o.custs = [{type:""}];
+  if (f.init) f.init(o);
   return o;
 }
 for (const k in FORMS) state[k] = blank(k);
 try { const s = JSON.parse(localStorage.getItem("forms-v3")); if (s) for (const k in s) if (state[k]) state[k] = s[k]; } catch {}
+if (!state.receipt.devs || !state.receipt.rid) { state.receipt = blank("receipt"); docs.receipt = null; }
 
 const inp = (attrs, val) => `<input ${attrs} value="${esc(val)}">`;
 function nameCell(d, r, i) {
@@ -259,7 +336,7 @@ function draw() {
   const st = $("#docstate"); if (st) st.innerHTML = docs[cur] ? `رقم النموذج <b>${esc(docs[cur].no)}</b> · عند الحفظ يُحدَّث نفس الرقم` : "نموذج جديد · يُخصَّص الرقم التسلسلي عند التنزيل";
   const inn = pg.firstChild, room = 1123 - 56, h = inn.offsetHeight;   // يصغّر المحتوى ليبقى في صفحة واحدة
   if (h > room) { const k = room / h; inn.style.cssText = `transform:scale(${k});transform-origin:top right;width:${100/k}%`; }
-  scale();
+  scale(); hydrate(pg);
 }
 function save() { try { localStorage.setItem("forms-v3", JSON.stringify(state)); localStorage.setItem("forms-docs", JSON.stringify(docs)); } catch {} }
 
@@ -282,7 +359,10 @@ $("#panel").addEventListener("input", e => {
     (d.rows || []).forEach(r => { if (r.name && !r.other && !names.includes(r.name)) r.name = ""; });
     save(); buildPanel(); draw(); return;
   }
+  if (t.dataset.pn != null) { const [a, b] = t.dataset.pn.split(":"); (a === "x" ? d.delivery.photos : d.devs[+a].photos)[+b].note = t.value; save(); return; }
   if (!f) return;
+  if (t.dataset.dv != null) { d.devs[+t.dataset.dv][f] = t.value; save(); draw(); return; }
+  if (t.dataset.dl != null) { d.delivery[f] = t.value; save(); draw(); if (f === "mode") buildPanel(); return; }
   if (t.dataset.r != null) { d.rows[+t.dataset.r][f] = t.value;
     const dy = t.closest("tr") && t.closest("tr").querySelector('input[data-f="days"]');   // يحدّث «الأيام (تلقائي)» فوراً
     if (dy && FORMS[cur].calc) dy.placeholder = nz(FORMS[cur].calc(d.rows[+t.dataset.r], d).days); }
@@ -290,11 +370,14 @@ $("#panel").addEventListener("input", e => {
   else d[f] = t.value;
   save(); draw();
 });
+function setBar() { const f = FORMS[cur], r = cur === "receipt", d = state[cur];
+  $("#dlpdf").textContent = r ? (d.signed_at ? (d.delivered_at ? "تم التسليم" : "تسجيل التسليم") : f.saveLabel) : "حفظ وتنزيل PDF";
+  $("#dlpdf").disabled = !!(r && d.delivered_at); }
 const tabs = $("#tabs");
 for (const k in FORMS) { const b = document.createElement("button"); b.textContent = FORMS[k].title; b.dataset.k = k; b.onclick = () => go(k); tabs.append(b); }
 for (const t of ["طلب إجازة","زيادة عهدة","طلب سلفة","طلب صيانة"]) { const b = document.createElement("button"); b.className = "soon"; b.disabled = true; b.innerHTML = `${t}<span class="tag">قريباً</span>`; tabs.append(b); }
-function go(k) { cur = k; $("#dlxls").hidden = !FORMS[k].excel; tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); buildPanel(); draw(); $("#msg").textContent = ""; }
-$("#clr").onclick = () => { if (confirm("بدء نموذج جديد؟ (لن يُحذف المحفوظ في الأرشيف)")) { state[cur] = blank(cur); docs[cur] = null; save(); buildPanel(); draw(); } };
+function go(k) { cur = k; $("#dlxls").hidden = !FORMS[k].excel; setBar(); tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); buildPanel(); draw(); $("#msg").textContent = ""; }
+$("#clr").onclick = () => { if (confirm("بدء نموذج جديد؟ (لن يُحذف المحفوظ في الأرشيف)")) { state[cur] = blank(cur); docs[cur] = null; save(); buildPanel(); draw(); setBar(); } };
 window.addEventListener("resize", scale);
 
 const stamp = () => { const n = new Date(), p = x => String(x).padStart(2,"0"); return `${n.getFullYear()}${p(n.getMonth()+1)}${p(n.getDate())}_${p(n.getHours())}${p(n.getMinutes())}`; };
@@ -306,18 +389,20 @@ async function save_blob(blob, name) {
 function saveLocal(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 
-const titleOf = (k, d) => k === "receipt" ? [d.cname, d.dtype].filter(Boolean).join(" - ") : k === "meals" ? [d.client, d.project].filter(Boolean).join(" - ") : (d.supplier || (d.custs[0] && d.custs[0].project) || "");
+const titleOf = (k, d) => k === "receipt" ? [d.cname, d.devs.map(v => v.type).filter(Boolean).join("، ")].filter(Boolean).join(" - ") : k === "meals" ? [d.client, d.project].filter(Boolean).join(" - ") : (d.supplier || (d.custs[0] && d.custs[0].project) || "");
 async function issue() {
   if (!sb) throw new Error("لا يوجد اتصال بالنظام");
   const {data:{session}} = await sb.auth.getSession(); if (!session) throw new Error("سجّل الدخول من البوابة أولاً");
   const d = JSON.parse(JSON.stringify(state[cur])), dt = d.date || null, title = titleOf(cur, d) || null;
+  if (cur === "receipt" && !docs[cur]) d.terms = TERMS.slice();
   const bad = FORMS[cur].validate && FORMS[cur].validate(d); if (bad) throw new Error(bad);
   const call = docs[cur] ? sb.rpc("form_update", {p_id: docs[cur].id, p_data: d, p_title: title, p_date: dt}) : sb.rpc("form_issue", {p_type: cur, p_data: d, p_title: title, p_date: dt});
   const {data, error} = await call; if (error) throw new Error(error.message);
-  docs[cur] = {id: data.id, no: data.doc_no}; save(); if (FORMS[cur].panel) buildPanel(); draw();
+  docs[cur] = {id: data.id, no: data.doc_no}; if (cur === "receipt") state.receipt = data.data; save(); if (FORMS[cur].panel) buildPanel(); draw(); setBar();
   return docs[cur];
 }
 $("#dlpdf").onclick = async () => {
+  if (cur === "receipt") { $("#msg").textContent = "جاري الحفظ…"; try { const dc = await issue(); $("#msg").textContent = state.receipt.delivered_at ? `تم تسجيل التسليم للإيصال ${dc.no} ✓` : `تم إصدار الإيصال ${dc.no} ✓ أرسله الآن للعميل بالواتساب`; } catch (e) { $("#msg").textContent = "تعذر الحفظ: " + (e.message || e); } return; }
   const page = $("#page"); $("#msg").textContent = "جاري الحفظ وإنشاء PDF…";
   try {
     const dc = await issue(); const fname = `${FORMS[cur].file}_${dc.no}.pdf`;
@@ -370,7 +455,7 @@ function filtered() {
 function drawArchive() {
   const rows = filtered();
   $("#acount").textContent = rows.length + " نموذج";
-  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${r.form_type === "receipt" ? (r.data.dsig ? "✓ تم التسليم" : "بانتظار التسليم") : nz(totalOf(r.form_type, r.data)) + " ر.س"}</small></div><button class="sec" data-open="${r.id}">فتح / تعديل / إعادة طباعة</button><button class="del" data-del="${r.id}" title="حذف">حذف</button></div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
+  $("#alist").innerHTML = rows.length ? rows.map(r => `<div class="arow"><div class="no">${esc(r.doc_no)}</div><div class="grow"><b>${esc(r.title || "—")}</b><small>${esc(FORMS[r.form_type].title)} · ${esc(r.doc_date || "")} · ${esc(r.created_by_name || "")} · ${r.form_type === "receipt" ? (r.data.delivered_at ? "✓ تم التسليم" : "بانتظار التسليم") : nz(totalOf(r.form_type, r.data)) + " ر.س"}</small></div><button class="sec" data-open="${r.id}">${r.form_type === "receipt" ? "عرض / تسليم" : "فتح / تعديل / إعادة طباعة"}</button>${r.form_type === "receipt" ? "" : `<button class="del" data-del="${r.id}" title="حذف">حذف</button>`}</div>`).join("") : "<p class='hint'>لا توجد نتائج.</p>";
 }
 $("#archbtn").onclick = openArchive;
 $("#aclose").onclick = () => $("#arch").close();
