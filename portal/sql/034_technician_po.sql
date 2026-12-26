@@ -4,3 +4,5 @@
 -- الفني لا يقرأ الجداول مباشرة: دوال tech_po_list / tech_po_mark / tech_po_sign (SECURITY DEFINER)
 -- ولا يرى الأمر إلا إذا كُلّف به وصُرّحت «وصلت القطع»، ولا يرى المبالغ. توقيعه يُرفع إلى po-files بمسار <po_id>/signature-<ts>.png فقط.
 -- سياسات po_* للمشرفين فقط: has_module('po') and my_role()='supervisor'.
+-- 035 (portal_035_delivery_photos): purchase_orders.delivery_photos jsonb (صور تسليم القطع الداخلية، حتى 6، لا تظهر للعميل ولا في المذكرة)
+-- دالة tech_po_add_photo، وسياسات تخزين للفني (delivery-<ts>.jpg)، واستثناء مسارات delivery- من قراءة العميل.

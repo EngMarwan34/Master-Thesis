@@ -13,19 +13,21 @@ function card(o,hist){
   return '<div class="card" style="margin:0 0 12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:17px">'+esc(o.customer)+'</b><span dir="ltr" class="badge b-mute">'+esc(o.po_no)+'</span>'+st+'</div>'
    +(devs.length?'<div class="hint">الأجهزة: '+esc(devs.join('، '))+'</div>':'')
    +'<div class="tw" style="margin:8px 0"><table><thead><tr><th>#</th><th>البند</th><th>الكمية</th></tr></thead><tbody>'+((o.items||[]).length?o.items.map((i,n)=>'<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+(i.code?' <small dir="ltr">'+esc(i.code)+'</small>':'')+'</td><td>'+num(i.qty)+'</td></tr>').join(''):'<tr><td colspan="3" class="empty">—</td></tr>')+'</tbody></table></div>'
+   +((o.delivery_photos||[]).length?'<div class="phg">'+o.delivery_photos.map(p=>'<div class="phi"><img data-ph="'+esc(p)+'" alt=""></div>').join('')+'</div>':'')
    +(hist?'<div class="hint">وُقّع من '+esc(o.signed_by||'—')+(o.signer_title?' · '+esc(o.signer_title):'')+' · '+esc(o.signed_at?new Date(o.signed_at).toLocaleDateString('ar-SA'):'')+'</div><div class="rowacts"><button class="primary" data-prn="'+o.id+'">🖨 طباعة مذكرة التسليم</button></div>'
-    :'<div class="rowacts">'+(!o.delivered_at?'<button class="primary" data-mk="delivered:'+o.id+'">تم تسليم القطع</button>':'')+(!o.installed_at?'<button class="primary" data-mk="installed:'+o.id+'">تم التركيب</button>':'')+(o.delivered_at?'<button data-sg="'+o.id+'" class="primary">✍ توقيع العميل</button>':'')+'</div>')+'</div>'
+    :'<div class="rowacts">'+(!o.delivered_at?'<button class="primary" data-mk="delivered:'+o.id+'">تم تسليم القطع</button>':'')+(!o.installed_at?'<button class="primary" data-mk="installed:'+o.id+'">تم التركيب</button>':'')+((o.delivery_photos||[]).length<6?'<button data-ph="'+o.id+'">📷 صورة تسليم القطع</button>':'')+(o.delivered_at?'<button data-sg="'+o.id+'" class="primary">✍ توقيع العميل</button>':'')+'</div>')+'</div>'
 }
 function render(){
   const todo=list.filter(o=>!o.signature_path),done=list.filter(o=>o.signature_path)
   $('#app').innerHTML='<div class="heading"><h1>تسليم أوامر الشراء</h1></div><div class="tools" style="display:flex;gap:8px"><button class="'+(tab==='todo'?'primary':'')+'" data-tab="todo">بانتظار التسليم ('+todo.length+')</button><button class="'+(tab==='done'?'primary':'')+'" data-tab="done">سلّمتُها ('+done.length+')</button></div><div style="margin-top:12px">'
-   +((tab==='todo'?todo:done).map(o=>card(o,tab==='done')).join('')||'<p class="empty">'+(tab==='todo'?'لا توجد أوامر بانتظار تسليمك. تظهر هنا بعد أن يكلّفك المشرف وتصل القطع.':'لم تسلّم أي أمر بعد.')+'</p>')+'</div>'}
+   +((tab==='todo'?todo:done).map(o=>card(o,tab==='done')).join('')||'<p class="empty">'+(tab==='todo'?'لا توجد أوامر بانتظار تسليمك. تظهر هنا بعد أن يكلّفك المشرف وتصل القطع.':'لم تسلّم أي أمر بعد.')+'</p>')+'</div>';hydrateImgs(sb,BUCKET,$('#app'))}
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('[data-tab],[data-mk],[data-sg],[data-prn]');if(!t)return;const d=t.dataset
+  const t=e.target.closest('[data-tab],[data-mk],[data-sg],[data-prn],button[data-ph]');if(!t)return;const d=t.dataset
   if(d.tab){tab=d.tab;return render()}
   if(d.mk){const [step,id]=d.mk.split(':');const o=list.find(x=>x.id===id);if(!confirm(step==='installed'?'تأكيد: تم تسليم القطع وتركيبها؟':'تأكيد: تم تسليم القطع للعميل؟'))return
     t.disabled=true;const {error}=await sb.rpc('tech_po_mark',{p_po:id,p_step:step});if(error){toast('تعذر: '+error.message);t.disabled=false;return}toast('تم التسجيل');await load();render();if(!o.signature_path)sigForm(list.find(x=>x.id===id))}
   if(d.sg)sigForm(list.find(x=>x.id===d.sg))
+  if(d.ph&&t.tagName==='BUTTON')pickPhoto(async f=>{try{const id=d.ph,b=await compressPhoto(f),path=id+'/delivery-'+Date.now()+'.jpg';const {error:ue}=await sb.storage.from(BUCKET).upload(path,b,{contentType:'image/jpeg'});if(ue)throw ue;const {error}=await sb.rpc('tech_po_add_photo',{p_po:id,p_path:path});if(error)throw error;toast('تمت إضافة الصورة');await load();render()}catch(err){toast('تعذر: '+(err.message||err))}})
   if(d.prn)printNote(list.find(x=>x.id===d.prn))})
 function sigForm(o){
   if(!o)return
@@ -42,17 +44,6 @@ function sigForm(o){
       const {error:ue}=await sb.storage.from(BUCKET).upload(path,blob,{contentType:'image/png'});if(ue)throw ue
       const {error}=await sb.rpc('tech_po_sign',{p_po:o.id,p_by:String(f.get('by')),p_title:String(f.get('title')||''),p_path:path});if(error)throw error
       $('#dlg').close();toast('تم حفظ التوقيع وانتهى الأمر');await load();render()}catch(err){toast('تعذر: '+(err.message||err))}finally{b.disabled=false}}}
-async function printNote(o){
-  let u=null;if(o.signature_path){const {data}=await sb.storage.from(BUCKET).createSignedUrl(o.signature_path,3600);u=data&&data.signedUrl}
-  const d=new Date().toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'})
-  const rows=(o.items||[]).map((i,n)=>'<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+'</td><td dir="ltr">'+esc(i.code||'—')+'</td><td>'+num(i.qty)+'</td></tr>').join('')||'<tr><td colspan="4">—</td></tr>'
-  const w=window.open('','_blank');if(!w)return toast('اسمح بالنوافذ المنبثقة للطباعة')
-  w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مذكرة تسليم '+esc(o.po_no)+'</title><style>@page{size:A4;margin:16mm}body{font-family:Tahoma,Arial,sans-serif;color:#111;direction:rtl;text-align:right}h1{text-align:center;margin:0 0 4px}.sub{text-align:center;color:#555;margin-bottom:18px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #888;padding:7px 9px;text-align:right}th{background:#eee}.meta td{border:0;padding:3px 0}.sig{display:flex;gap:40px;margin-top:36px}.sig>div{flex:1;border-top:1px solid #333;padding-top:6px}.sig img{height:70px;display:block}</style></head><body>'
-   +'<h1>مذكرة تسليم</h1><div class="sub">شركة المحتسب</div>'
-   +'<table class="meta"><tr><td><b>العميل:</b> '+esc(o.customer)+'</td><td><b>رقم أمر الشراء:</b> <span dir="ltr">'+esc(o.po_no)+'</span></td></tr><tr><td><b>تاريخ الأمر:</b> '+esc(o.po_date||'—')+'</td><td><b>تاريخ التسليم'+(o.installed_at?' / التركيب':'')+':</b> '+esc(o.installed_at||o.delivered_at||'—')+'</td></tr><tr><td colspan="2"><b>الأجهزة:</b> '+esc((o.assets||[]).map(aname).filter(Boolean).join('، ')||'—')+'</td></tr></table>'
-   +'<table><thead><tr><th>#</th><th>البند / القطعة</th><th>الكود</th><th>الكمية</th></tr></thead><tbody>'+rows+'</tbody></table>'
-   +'<p>أقرّ أنا الموقّع أدناه باستلام الأعمال / القطع المذكورة أعلاه بحالة سليمة'+(o.installed_at?' وتم تركيبها وتشغيلها بنجاح':'')+'.</p>'
-   +'<div class="sig"><div>'+(u?'<img src="'+esc(u)+'">':'')+'<b>المستلم (العميل)</b><br>'+esc(o.signed_by||'')+(o.signer_title?' — '+esc(o.signer_title):'')+'<br><small>'+(o.signed_at?new Date(o.signed_at).toLocaleDateString('ar-SA'):'التاريخ: ........')+'</small></div><div><b>المسلّم (المحتسب)</b><br><small>الاسم والتوقيع</small></div></div>'
-   +'<p style="color:#777;font-size:12px;margin-top:30px">طُبعت بتاريخ '+d+'</p></body></html>');w.document.close()
-  const im=w.document.querySelector('.sig img');const go=()=>setTimeout(()=>w.print(),250);if(im&&!im.complete)im.onload=go;else go()}
+async function printNote(o){let u=null;if(o.signature_path){const {data}=await sb.storage.from(BUCKET).createSignedUrl(o.signature_path,3600);u=data&&data.signedUrl}
+  printDeliveryNote({customer:o.customer,po_no:o.po_no,po_date:o.po_date,date:o.installed_at||o.delivered_at,installed:!!o.installed_at,assets:(o.assets||[]).map(aname).filter(Boolean),items:o.items||[],signed_by:o.signed_by,signer_title:o.signer_title,signed_at:o.signed_at,sigUrl:u})}
 load().then(render).catch(()=>{})
