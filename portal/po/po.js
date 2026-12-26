@@ -7,9 +7,10 @@ const INV=['لم تصدر','صدرت','مدفوعة جزئيًا','مدفوعة'
 const invCls=s=>s==='مدفوعة'?'b-ok':s==='لم تصدر'?'b-bad':'b-warn',itCls=s=>s==='تم التوريد'?'b-ok':s==='توريد جزئي'?'b-warn':'b-mute'
 const devCls=s=>s==='تم الإصلاح'?'b-ok':s==='متوقف'?'b-bad':s==='قيد التنفيذ'?'b-info':'b-mute'
 const money=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
-const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['arrived_at','وصلت القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
-const stepDate=(p,k)=>k==='issued'?(p.po_date||p.created_at||'مُصدر'):p[k]
-const stage=p=>{let n=1;for(let i=1;i<STEPS.length;i++)if(p[STEPS[i][0]])n=i+1;else break;return n}
+const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['arrived_at','وصلت القطع'],['delivered_at','تم تسليم القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
+const stepDate=(p,k)=>k==='issued'?(p.po_date||p.created_at||'مُصدر'):k==='delivered_at'?(p.delivered_at||p.installed_at):p[k]
+const isDone=(p,k)=>k==='issued'||(k==='delivered_at'?!!(p.delivered_at||p.installed_at):!!p[k])
+const stage=p=>{let n=1;for(let i=1;i<STEPS.length;i++)if(isDone(p,STEPS[i][0]))n=i+1;else break;return n}
 const stageBadge=p=>{const n=stage(p);return '<span class="badge '+(n===STEPS.length?'b-ok':n===1?'b-mute':'b-info')+'">'+(n===STEPS.length?'✓ ':'')+STEPS[n-1][1]+'</span>'}
 const num=v=>v===''||v==null?0:Number(v)
 const stOf=(q,s)=>s>=q&&q>0?'تم التوريد':s>0?'توريد جزئي':'لم يتم التوريد'
@@ -21,7 +22,7 @@ async function guard(p){const r=await p;if(r.error){if(/permission|policy|denied
 function dlg(html,onsubmit){$('#dform').innerHTML=html+'<div class="acts2"><button type="button" id="cx">إلغاء</button><button class="primary" id="sv" type="submit">حفظ</button></div>'
   $('#dlg').showModal();$('#cx').onclick=()=>$('#dlg').close()
   $('#dform').onsubmit=async e=>{e.preventDefault();const b=$('#sv');b.disabled=true;try{await onsubmit(new FormData($('#dform')));$('#dlg').close();toast('تم الحفظ')}catch(err){toast('تعذر: '+(err.message||err))}finally{b.disabled=false}}}
-async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status,lead_time_days,qty,description')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
+async function loadAll(){[customers,pos,items,poAssets]=await Promise.all([guard(sb.from('po_customers').select('*').order('name')),guard(sb.from('purchase_orders').select('id,customer_id,po_no,po_date,amount,invoice_status,invoice_no,notes,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at,delivered_at,assigned_tech').order('po_date',{ascending:false})),guard(sb.from('po_items').select('id,po_id,status,lead_time_days,qty,description')),guard(sb.from('po_assets').select('po_id,assets(name_ar,asset_no)'))])}
 async function render(){
   try{await loadAll()}catch(e){return}
   const r=route()
@@ -117,16 +118,17 @@ async function poForm(c,p){
   const aq=$('#aq');if(aq)aq.oninput=e=>{const v=e.target.value.trim().toLowerCase();document.querySelectorAll('#pl label').forEach(l=>l.hidden=v&&!l.dataset.t.includes(v))}}
 /* ---------- صفحة أمر الشراء ---------- */
 async function orderPage(id){
-  const [p,its,pa]=await Promise.all([sb.from('purchase_orders').select('*').eq('id',id).single(),sb.from('po_items').select('*').eq('po_id',id).order('created_at'),sb.from('po_assets').select('device_status,asset_id,assets(id,name_ar,asset_no)').eq('po_id',id)])
+  const [p,its,pa,tq]=await Promise.all([sb.from('purchase_orders').select('*').eq('id',id).single(),sb.from('po_items').select('*').eq('po_id',id).order('created_at'),sb.from('po_assets').select('device_status,asset_id,assets(id,name_ar,asset_no)').eq('po_id',id),sb.from('profiles').select('id,full_name').eq('role','technician').eq('active',true).order('full_name')])
   if(p.error)return home()
   const o=p.data,c=customers.find(x=>x.id===o.customer_id),I=its.data||[],A=pa.data||[]
-  const done=I.filter(i=>i.status==='تم التوريد').length
+  const done=I.filter(i=>i.status==='تم التوريد').length,TL=tq.data||[]
   const aname=a=>a?(a.name_ar||'')+(a.asset_no?' · '+a.asset_no:''):'—'
   $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / <a href="#c='+c.id+'" style="color:inherit">'+esc(c.name)+'</a> / أمر شراء</div><h1>أمر شراء <span dir="ltr">'+esc(o.po_no)+'</span></h1></div><span class="spacer"></span><button id="ed">تعديل</button><button id="dl" class="danger">حذف</button></div>'
    +'<div class="stats"><div class="stat"><b>'+esc(o.po_date||'—')+'</b><span>تاريخ الأمر</span></div><div class="stat"><b>'+money(o.amount)+'</b><span>المبلغ (ر.س)</span></div><div class="stat"><b>'+done+' / '+I.length+'</b><span>بنود مورَّدة'+(I.length&&done===I.length?' · مكتمل':'')+'</span></div>'
    +'<div class="stat"><span>رقم الفاتورة</span><input id="invno" dir="ltr" placeholder="رقم الفاتورة" value="'+esc(o.invoice_no)+'" style="margin-top:6px;min-height:34px"></div></div></div>'
    +(o.notes?'<p class="hint">'+esc(o.notes)+'</p>':'')
-   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=stepDate(o,k),done=k==='issued'||!!o[k],cur=stage(o)===n+1,nxt=n===stage(o)&&n<STEPS.length,eta=k==='ordered_at'&&o.eta_days&&o.ordered_at?addDays(o.ordered_at,o.eta_days):null,late=eta&&!o.arrived_at&&eta<today();return '<div class="step '+(done?'done':nxt?'next':'')+'"><div class="dot">'+(done?'✓':n+1)+'</div><b>'+l+'</b><small>'+(done?esc(String(d).slice(0,10)):'')+'</small>'+(eta?'<small style="'+(late?'color:var(--bad);font-weight:700':'')+'">متوقع الوصول '+eta+' ('+o.eta_days+' يوم)'+(late?' · متأخر':'')+'</small>':'')+(nxt?'<button class="primary" data-step="'+k+'">'+(k==='ordered_at'?'تم الطلب':k==='arrived_at'?'وصول القطع':'تم')+'</button>':'')+(done&&k!=='issued'&&cur?'<button data-undo="'+k+'" class="danger">تراجع</button>':'')+'</div>'}).join('')+'</div>'
+   +'<div class="card" style="margin:0 0 6px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>الفني المكلّف بتسليم القطع</b><select id="tsel" style="max-width:260px"><option value="">— لم يُحدَّد —</option>'+TL.map(t=>'<option value="'+t.id+'" '+(o.assigned_tech===t.id?'selected':'')+'>'+esc(t.full_name)+'</option>').join('')+'</select><span class="hint" style="margin:0">يظهر الأمر للفني بعد الضغط على «وصول القطع»'+(o.delivered_at?' · سُلّمت القطع '+esc(o.delivered_at):'')+'</span></div>'
+   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=stepDate(o,k),done=isDone(o,k),cur=stage(o)===n+1,nxt=n===stage(o)&&n<STEPS.length,eta=k==='ordered_at'&&o.eta_days&&o.ordered_at?addDays(o.ordered_at,o.eta_days):null,late=eta&&!o.arrived_at&&eta<today();return '<div class="step '+(done?'done':nxt?'next':'')+'"><div class="dot">'+(done?'✓':n+1)+'</div><b>'+l+'</b><small>'+(done?esc(String(d).slice(0,10)):'')+'</small>'+(eta?'<small style="'+(late?'color:var(--bad);font-weight:700':'')+'">متوقع الوصول '+eta+' ('+o.eta_days+' يوم)'+(late?' · متأخر':'')+'</small>':'')+(nxt?'<button class="primary" data-step="'+k+'">'+(k==='ordered_at'?'تم الطلب':k==='arrived_at'?'وصول القطع':k==='delivered_at'?'تسليم القطع':'تم')+'</button>':'')+(done&&k!=='issued'&&cur?'<button data-undo="'+k+'" class="danger">تراجع</button>':'')+'</div>'}).join('')+'</div>'
    +(o.installed_at?'<div class="sec"><h2>التسليم وتوقيع العميل</h2><span class="spacer"></span><button id="prn">🖨 طباعة مذكرة تسليم</button></div><div class="card" id="sigbox" style="margin:0 0 6px"><div class="hint">جارٍ التحميل…</div></div>':'')
    +'<div class="sec"><h2>المرفقات</h2></div><div class="grid2">'+fileCard(o,'po','صورة أمر الشراء')+fileCard(o,'invoice','صورة الفاتورة')+'</div>'
    +'<div class="sec"><h2>الأصول / الأجهزة المرتبطة</h2><span class="spacer"></span><button id="addA">+ ربط أصل</button></div><div class="chips" id="assets">'
@@ -141,7 +143,8 @@ async function orderPage(id){
   document.querySelectorAll('.dz').forEach(z=>{z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');z.ondrop=e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(f)uploadFile(z.dataset.dz,o,f)}})
     $('#addI').onclick=()=>itemForm(o,A)
   $('#addA').onclick=()=>linkForm(o,c,A)
-  $('#app').onchange=async e=>{const d=e.target.dataset.dev;if(!d)return;const {error}=await sb.from('po_assets').update({device_status:e.target.value}).eq('po_id',id).eq('asset_id',d);toast(error?error.message:'تم تحديث حالة الجهاز')}
+  $('#app').onchange=async e=>{if(e.target.id==='tsel'){const {error}=await sb.from('purchase_orders').update({assigned_tech:e.target.value||null}).eq('id',id);return toast(error?error.message:'تم تحديد الفني')}
+    const d=e.target.dataset.dev;if(!d)return;const {error}=await sb.from('po_assets').update({device_status:e.target.value}).eq('po_id',id).eq('asset_id',d);toast(error?error.message:'تم تحديث حالة الجهاز')}
   $('#app').onclick=async e=>{const t=e.target,d=t.dataset
     try{
     if(d.unlink){await sb.from('po_items').update({asset_id:null}).eq('po_id',id).eq('asset_id',d.unlink);const {error}=await sb.from('po_assets').delete().eq('po_id',id).eq('asset_id',d.unlink);if(error)throw error;orderPage(id)}

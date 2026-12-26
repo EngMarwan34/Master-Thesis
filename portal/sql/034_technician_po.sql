@@ -1,0 +1,6 @@
+-- 034 (مطبّق على المشروع الجديد: portal_033_single_po_module + portal_034_technician_po + portal_034b_tech_policies_safe_cast)
+-- قسم واحد 'po': المشرف يرى لوحة الإدارة، العميل صفحة قراءة، الفني واجهة محدودة.
+-- أعمدة جديدة: purchase_orders.delivered_at (تم تسليم القطع) و assigned_tech (الفني المكلّف يحدده المشرف).
+-- الفني لا يقرأ الجداول مباشرة: دوال tech_po_list / tech_po_mark / tech_po_sign (SECURITY DEFINER)
+-- ولا يرى الأمر إلا إذا كُلّف به وصُرّحت «وصلت القطع»، ولا يرى المبالغ. توقيعه يُرفع إلى po-files بمسار <po_id>/signature-<ts>.png فقط.
+-- سياسات po_* للمشرفين فقط: has_module('po') and my_role()='supervisor'.

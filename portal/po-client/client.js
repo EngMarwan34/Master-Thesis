@@ -6,8 +6,9 @@ const toast=(m,o)=>window.notify?notify(m,o):alert(m)
 const BUCKET='po-files'
 const money=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
 const num=v=>v===''||v==null?0:Number(v)
-const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['arrived_at','وصلت القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
-const stage=p=>{let n=1;for(let i=1;i<STEPS.length;i++)if(p[STEPS[i][0]])n=i+1;else break;return n}
+const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['arrived_at','وصلت القطع'],['delivered_at','تم تسليم القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
+const isDone=(p,k)=>k==='issued'||(k==='delivered_at'?!!(p.delivered_at||p.installed_at):!!p[k])
+const stage=p=>{let n=1;for(let i=1;i<STEPS.length;i++)if(isDone(p,STEPS[i][0]))n=i+1;else break;return n}
 const stageBadge=p=>{const n=stage(p);return '<span class="badge '+(n===STEPS.length?'b-ok':n===1?'b-mute':'b-info')+'">'+(n===STEPS.length?'✓ ':'')+STEPS[n-1][1]+'</span>'}
 const payBadge=p=>p.paid_at?'<span class="badge b-ok">مسدد</span>':p.invoiced_at?'<span class="badge b-warn">بانتظار السداد</span>':'<span class="badge b-mute">لم تصدر فاتورة</span>'
 const itCls=s=>s==='تم التوريد'?'b-ok':s==='توريد جزئي'?'b-warn':'b-mute'
@@ -20,7 +21,7 @@ addEventListener('hashchange',render)
 document.addEventListener('click',e=>{const p=e.target.closest('tr[data-p]');if(p)location.hash='p='+p.dataset.p})
 async function load(){
   const [a,b,c,d]=await Promise.all([
-    sb.from('purchase_orders').select('id,po_no,po_date,amount,invoice_status,invoice_no,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at,po_file_path,po_file_name,invoice_file_path,invoice_file_name,signature_path,signed_by,signer_title,signed_at').order('po_date',{ascending:false}),
+    sb.from('purchase_orders').select('id,po_no,po_date,amount,invoice_status,invoice_no,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at,delivered_at,po_file_path,po_file_name,invoice_file_path,invoice_file_name,signature_path,signed_by,signer_title,signed_at').order('po_date',{ascending:false}),
     sb.from('po_items').select('id,po_id,description,code,qty,supplied_qty,status,asset_id').order('created_at'),
     sb.from('po_assets').select('po_id,device_status,assets(name_ar,asset_no)'),
     sb.from('clients').select('name_ar').limit(1)])
@@ -44,7 +45,7 @@ function orderPage(id){
   const files=fileBtn(o,'po','صورة أمر الشراء')+fileBtn(o,'invoice','صورة الفاتورة')
   $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / أمر شراء</div><h1>أمر شراء <span dir="ltr">'+esc(o.po_no)+'</span></h1></div><span class="spacer"></span>'+(o.installed_at?'<button class="primary" id="prn">🖨 طباعة مذكرة التسليم</button>':'')+'</div>'
    +'<div class="stats"><div class="stat"><b>'+esc(o.po_date||'—')+'</b><span>تاريخ الأمر</span></div><div class="stat"><b>'+money(o.amount)+'</b><span>المبلغ (ر.س)</span></div><div class="stat"><b>'+payBadge(o)+'</b><span>حالة السداد'+(o.paid_at?' · '+esc(o.paid_at):'')+'</span></div><div class="stat"><b>'+done+' / '+I.length+'</b><span>بنود مورَّدة</span></div>'+(o.invoice_no?'<div class="stat"><b dir="ltr">'+esc(o.invoice_no)+'</b><span>رقم الفاتورة</span></div>':'')+'</div>'
-   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=k==='issued'?(o.po_date||o.created_at||'مُصدر'):o[k],dn=k==='issued'||!!o[k],nxt=n===st&&n<STEPS.length,eta=k==='ordered_at'&&o.eta_days&&o.ordered_at?addDays(o.ordered_at,o.eta_days):null,late=eta&&!o.arrived_at&&eta<today()
+   +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=k==='issued'?(o.po_date||o.created_at||'مُصدر'):k==='delivered_at'?(o.delivered_at||o.installed_at):o[k],dn=isDone(o,k),nxt=n===st&&n<STEPS.length,eta=k==='ordered_at'&&o.eta_days&&o.ordered_at?addDays(o.ordered_at,o.eta_days):null,late=eta&&!o.arrived_at&&eta<today()
      return '<div class="step '+(dn?'done':nxt?'next':'')+'"><div class="dot">'+(dn?'✓':n+1)+'</div><b>'+l+'</b><small>'+(dn?esc(String(d).slice(0,10)):'')+'</small>'+(eta?'<small style="'+(late?'color:var(--bad);font-weight:700':'')+'">متوقع الوصول '+eta+(late?' · متأخر':'')+'</small>':'')+'</div>'}).join('')+'</div>'
    +(files?'<div class="sec"><h2>المرفقات</h2></div><div class="grid2">'+files+'</div>':'')
    +(A.length?'<div class="sec"><h2>الأجهزة</h2></div><div class="chips">'+A.map(a=>'<div class="achip"><b>'+esc(aname(a.assets))+'</b><span class="badge '+devCls(a.device_status)+'">'+esc(a.device_status||'')+'</span></div>').join('')+'</div>':'')

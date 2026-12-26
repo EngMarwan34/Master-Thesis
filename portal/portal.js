@@ -17,7 +17,6 @@ const MODULES=[
  {id:'forms',title:'النماذج',desc:'بدل وجبة وطلب شراء بأرقام تسلسلية وأرشيف، وقريباً: إجازة وعهدة وسلفة وصيانة',src:'forms/index.html'},
  {id:'documents',title:'الأوراق الرسمية',desc:'الرقم الضريبي والسجل التجاري والحسابات البنكية وهويات الفنيين واستمارات السيارات',src:'documents/index.html'},
  {id:'po',title:'أوامر الشراء',desc:'عملاء الكريدت وأوامر الشراء والبنود والتوريد والفواتير وربطها بأصول العملاء',src:'po/index.html'},
- {id:'mypo',title:'أوامر الشراء',desc:'تتبع حالة أوامر الشراء والسداد وطباعة مذكرة التسليم',src:'po-client/index.html'},
  {id:'admin',title:'الإدارة',desc:'المستخدمون والصلاحيات والأقسام وإعدادات الموقع',src:'admin/index.html',sup:true},
  {id:'cars',title:'السيارات',desc:'إدارة سيارات الشركة وصيانتها',sup:true,soon:true}]
 let allowed=[],brand={}
@@ -37,6 +36,8 @@ async function boot(){
     const {data:p}=await sb.from('profiles').select('*').eq('id',session.user.id).single()
     if(!p||!p.active){await sb.auth.signOut();return showLogin('الحساب غير مفعّل أو لا يملك صلاحيات. راجع المشرف.')}
     me=p
+    if(p.role==='technician'){const pm=MODULES.find(x=>x.id==='po');if(pm){pm.src='po-tech/index.html';pm.desc='تسليم القطع وتوقيع العميل للأوامر المكلّف بها'}}
+    if(p.role==='client'){const pm=MODULES.find(x=>x.id==='po');if(pm){pm.src='po-client/index.html';pm.desc='تتبع حالة أوامر الشراء والسداد وطباعة مذكرة التسليم'}}
     const [mods,al,st]=await Promise.all([sb.from('portal_modules').select('*'),sb.rpc('my_modules'),sb.from('portal_settings').select('*').eq('key','brand').maybeSingle()])
     allowed=al.data||[]
     ;(mods.data||[]).forEach(r=>{let m=MODULES.find(x=>x.id===r.id)
