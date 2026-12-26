@@ -30,6 +30,8 @@ const riyadhToday=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Riya
 
 async function boot(){
   try{
+    const asTok=new URLSearchParams(location.search).get('as')
+    if(asTok){history.replaceState(null,'',location.pathname+location.hash);await sb.auth.signOut().catch(()=>{});const {error}=await sb.auth.verifyOtp({token_hash:asTok,type:'magiclink'});if(error)return showLogin('رابط الدخول منتهٍ أو مستخدم. أنشئ رابطاً جديداً من الإدارة.');sessionStorage.setItem('viewAs','1')}
     const {data:{session}}=await sb.auth.getSession()
     if(location.hash.includes('type=recovery')&&session)return recoveryScreen()
     if(!session)return showLogin()
@@ -45,6 +47,7 @@ async function boot(){
       if(m){m.title=r.title;m.desc=r.description||m.desc||'';m.sort=r.sort;if(m.custom){m.kind=r.kind;m.url=r.url;m.content=r.content}}})
     MODULES.sort((a,b)=>(a.sort??99)-(b.sort??99))
     brand=(st.data&&st.data.value)||{};applyBrand()
+    if(sessionStorage.getItem('viewAs')&&!document.getElementById('viewAsBar')){const b=document.createElement('div');b.id='viewAsBar';b.textContent='وضع الاطلاع: أنت داخل بحساب '+p.full_name+' كما يراه. أغلق هذه النافذة عند الانتهاء.';b.style.cssText='background:#b45309;color:#fff;text-align:center;padding:6px 10px;font-size:13px;font-weight:700';document.body.prepend(b)}
     $('login').hidden=true;$('shell').hidden=false
     $('who').textContent=p.full_name;$('avatar').textContent=[...p.full_name.trim().split(/\s+/).slice(0,2).map(x=>x[0])].join('')
     $('nav').innerHTML='<a href="#/" data-id="">الرئيسية</a>'+mine().filter(m=>!m.soon).map(m=>'<a href="'+href(m)+'"'+(m.kind==='link'?' target="_blank" rel="noopener"':'')+' data-id="'+m.id+'">'+m.title+'</a>').join('')

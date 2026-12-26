@@ -12,3 +12,4 @@
 -- tech_po_undo للتراجع قبل الفاتورة، وسجل po_tech_log للمشرفين.
 -- 038 (portal_038_multi_client_accounts): حساب عميل بعدة عملاء: profiles.client_id (الأساسي) + user_clients (الإضافيون)
 -- دوال: client_owns, can_see_client (محدّثة), client_can_see_po_customer (محدّثة), client_po_customers. سياسات visits/visit_items/photos تستخدم client_owns.
+-- 039 (portal_039_admin_audit): جدول admin_audit (يسجّل «دخول كمستخدم»). الدالة admin-users صارت تدعم action:'impersonate' (للمشرف الكامل، لحسابات العملاء والفنيين فقط).

@@ -30,6 +30,20 @@ Deno.serve(async req=>{
       const {error}=await admin.auth.admin.updateUserById(b.user_id,{email,email_confirm:true});
       return error?R({error:error.message},400):R({ok:true});
     }
+    if(b.action==='impersonate'){
+      // دخول المشرف الكامل كحساب عميل/فني للاطلاع على ما يراه: رابط لمرة واحدة، لا تغيير في كلمة مرور المستخدم
+      if(b.user_id===user.id)return R({error:'هذا حسابك'},400);
+      const {data:t}=await admin.from('profiles').select('role,branch,active').eq('id',b.user_id).single();
+      if(!t||t.branch!==me.branch)return R({error:'مستخدم غير تابع للفرع'},403);
+      if(!['client','technician'].includes(t.role))return R({error:'متاح لحسابات العملاء والفنيين فقط'},403);
+      const {data:u}=await admin.auth.admin.getUserById(b.user_id);const email=u?.user?.email;
+      if(!email)return R({error:'لا يوجد بريد لهذا الحساب'},400);
+      const {data,error}=await admin.auth.admin.generateLink({type:'magiclink',email});
+      const th=data?.properties?.hashed_token;
+      if(error||!th)return R({error:error?.message||'تعذر إنشاء رابط الدخول'},400);
+      await admin.from('admin_audit').insert({actor:user.id,target:b.user_id,action:'impersonate'});
+      return R({ok:true,token_hash:th});
+    }
     if(b.action==='delete_user'){
       if(b.user_id===user.id)return R({error:'لا يمكنك حذف حسابك'},400);
       if(!await sameBranch(b.user_id))return R({error:'مستخدم غير تابع للفرع'},403);

@@ -22,7 +22,7 @@ function renderUsers(){
   const chips=[['','الكل ('+users.length+')'],['technician','الفنيون ('+cnt('technician')+')'],['supervisor','المشرفون ('+cnt('supervisor')+')'],['client','العملاء ('+cnt('client')+')']]
   $('#users').innerHTML='<div class="tabs">'+chips.map(([k,l])=>'<button data-flt="'+k+'" class="'+(filter===k?'on':'')+'">'+l+'</button>').join('')+'</div>'
   +users.filter(u=>!filter||u.role===filter).map(u=>'<div class="card urow"><div class="face">'+esc(u.full_name.trim().slice(0,1))+'</div><div class="grow"><b>'+esc(u.full_name)+'</b><small dir="auto">'+esc(emails[u.id]||'')+'</small><small>'+(u.role==='supervisor'&&u.scope==='limited'?'مسؤول (صلاحيات محدودة)':ROLES[u.role])+((u.specialties||[]).length?' · '+esc(u.specialties.join('، ')):'')+(u.phone?' · '+esc(u.phone):'')+'</small><div>'+(u.active?'':'<span class="chip off">موقوف</span>')
-   +(u.role==='supervisor'&&u.scope!=='limited'?'<span class="chip">كل الأقسام</span>':(u.role==='supervisor'?'<span class="chip">عملاء: '+((ucl[u.id]||[]).length||'لا أحد')+'</span>':'')+(grants[u.id]||[]).map(id=>'<span class="chip">'+esc((mods.find(m=>m.id===id)||{}).title||id)+'</span>').join('')||'<span class="chip off">بلا صلاحيات</span>')+'</div></div><button data-edit="'+u.id+'">تعديل</button><button data-pw="'+u.id+'">كلمة المرور</button><button data-del="'+u.id+'" class="danger">حذف</button></div>').join('')}
+   +(u.role==='supervisor'&&u.scope!=='limited'?'<span class="chip">كل الأقسام</span>':(u.role==='supervisor'?'<span class="chip">عملاء: '+((ucl[u.id]||[]).length||'لا أحد')+'</span>':'')+(grants[u.id]||[]).map(id=>'<span class="chip">'+esc((mods.find(m=>m.id===id)||{}).title||id)+'</span>').join('')||'<span class="chip off">بلا صلاحيات</span>')+'</div></div><button data-edit="'+u.id+'">تعديل</button><button data-pw="'+u.id+'">كلمة المرور</button>'+(u.role==='client'||u.role==='technician'?'<button data-as="'+u.id+'" title="يفتح بوابة المستخدم كما يراها">دخول كمستخدم</button>':'')+'<button data-del="'+u.id+'" class="danger">حذف</button></div>').join('')}
 function modChecks(sel,sup){return '<div class="mods">'+mods.map(m=>'<label><input type="checkbox" name="mod" value="'+m.id+'" '+((sel||[]).includes(m.id)||sup?'checked':'')+(sup?' disabled':'')+'>'+esc(m.title)+'</label>').join('')+'</div>'+(sup?'<p class="hint">المشرف يملك كل الأقسام دائماً (بما فيها الإدارة).</p>':'')}
 function userForm(u){
   const n=!u,lim=u&&u.scope==='limited',sup=u&&u.role==='supervisor'&&!lim
@@ -49,6 +49,11 @@ function userForm(u){
     }catch(err){toast('تعذر الحفظ: '+(err.message||err))}finally{btn.disabled=false}}}
 async function setPw(u){const pw=prompt('كلمة مرور جديدة لـ '+u.full_name+' (8 أحرف على الأقل)');if(!pw)return
   try{await api({action:'set_password',user_id:u.id,password:pw});toast('تم تغيير كلمة المرور')}catch(e){toast('تعذر: '+e.message)}}
+async function asUser(u){
+  if(!confirm('سأنشئ رابط دخول لمرة واحدة بحساب «'+u.full_name+'» لتطّلع على ما يراه. لن تتغير كلمة مروره. افتح الرابط في نافذة خاصة (Incognito) حتى لا تخرج من حسابك. متابعة؟'))return
+  try{const r=await api({action:'impersonate',user_id:u.id});const link=new URL('../index.html',location.href);link.searchParams.set('as',r.token_hash)
+    try{await navigator.clipboard.writeText(link.href);toast('نُسخ رابط الدخول. الصقه في نافذة خاصة (صالح ساعة ولمرة واحدة)')}catch(e){prompt('انسخ الرابط وافتحه في نافذة خاصة (صالح ساعة ولمرة واحدة):',link.href)}
+  }catch(e){toast('تعذر: '+e.message)}}
 async function delUser(u){if(!confirm('حذف حساب «'+u.full_name+'» نهائياً؟ إن كان له زيارات سابقة فلن يُحذف (أوقفه بدلاً من ذلك).'))return
   try{await api({action:'delete_user',user_id:u.id});users=users.filter(x=>x.id!==u.id);renderUsers();toast('تم الحذف')}catch(e){toast(e.message)}}
 function modCard(m){const custom=m.kind!=='builtin'
@@ -101,6 +106,7 @@ async function refresh(){if(await load()){renderUsers();renderModules()}}
 document.addEventListener('click',async e=>{const t=e.target
   if(t.dataset.edit)userForm(users.find(u=>u.id===t.dataset.edit))
   if(t.dataset.pw)setPw(users.find(u=>u.id===t.dataset.pw))
+  if(t.dataset.as)asUser(users.find(u=>u.id===t.dataset.as))
   if(t.dataset.del)delUser(users.find(u=>u.id===t.dataset.del))
   if(t.dataset.flt!==undefined&&t.closest('#users')){filter=t.dataset.flt;renderUsers()}
   if(t.dataset.addm)addModule(t.dataset.addm)
