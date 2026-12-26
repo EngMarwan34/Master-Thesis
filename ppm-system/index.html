@@ -122,6 +122,15 @@ th{color:var(--muted);font-size:12px;font-weight:600}
 .rtable th{background:#F1F5F9;color:#000;font-size:11.5px}
 .rtable td{font-size:12px}
 .rtable img{width:74px;height:56px;object-fit:cover;border-radius:6px}
+.rtable .ph img{cursor:zoom-in}
+.lightbox{position:fixed;inset:0;z-index:9999;background:rgba(8,12,20,.92);display:flex;align-items:center;justify-content:center}
+.lightbox>img{max-width:92vw;max-height:84vh;object-fit:contain;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.lightbox button{position:absolute;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;width:46px;height:46px;font-size:28px;line-height:1;cursor:pointer}
+.lightbox button:hover{background:rgba(255,255,255,.28)}
+.lightbox .lb-x{top:16px;inset-inline-end:16px;font-size:20px}
+.lightbox .lb-prev{left:16px;top:50%;transform:translateY(-50%)}.lightbox .lb-next{right:16px;top:50%;transform:translateY(-50%)}
+.lightbox .lb-cap{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#fff;font:600 14px system-ui,sans-serif}
+@media print{.lightbox{display:none!important}}
 .rtable .ph{display:flex;flex-wrap:wrap;gap:3px;min-width:156px}.rtable .ph img.defect{outline:2px solid #DC2626;outline-offset:-2px}
 .sign{display:flex;gap:40px;margin-top:34px}
 .sign div{flex:1;border-top:1px solid #000;padding-top:7px;font-size:12px}

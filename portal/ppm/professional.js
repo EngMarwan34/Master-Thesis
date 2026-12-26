@@ -336,7 +336,7 @@ function reportMarkup(v,assets,items,language,preview=false){
   const reportFmt=d=>d?new Date(d).toLocaleDateString(en?'en-GB':'ar-SA-u-ca-gregory',{year:'numeric',month:'2-digit',day:'2-digit'}):'—';
   return `<article class="report" dir="${en?'ltr':'rtl'}" lang="${en?'en':'ar'}"><header class="rhead"><img src="${LOGO}" alt="Al-Mohtaseb"><div style="flex:1"><h2>${label(v.visit_type==='emergency'?'تقرير صيانة طارئة':'تقرير زيارة صيانة وقائية',v.visit_type==='emergency'?'Emergency Maintenance Report':'Preventive Maintenance Visit Report')}</h2><strong>${esc(en?(v.clients.name_en||v.clients.name_ar):v.clients.name_ar)}</strong>${bi?`<div class="bi">${esc(v.clients.name_en||'')}</div>`:''}</div><div class="report-meta"><strong>${preview?label('مسودة للمعاينة','Preview draft'):esc(v.report_no||'—')}</strong><div>${label('التاريخ','Date')}: ${reportFmt(v.visit_date)}</div><div>${label('الفريق','Team')}: ${esc((v.team||[]).map(t=>t.full_name).join(en?', ':'، '))}</div><div>${label('وقت الزيارة','Visit time')}: ${time(v.check_in)} — ${time(v.check_out)}</div></div></header>
     <div class="sum">${counts.map(([s,n])=>`<div><div class="n" style="color:var(${s.v})">${n}</div><div>${label(s.k,s.en)}</div></div>`).join('')}<div><div class="n">${healthy}%</div>${label('نسبة السليم','Healthy rate')}</div></div>
-    <table class="rtable"><thead><tr>${[['رقم الأصل','Asset No.'],['الجهاز','Equipment'],['الموقع','Location'],['الماركة والموديل','Brand / model'],['الحالة','Condition'],['القطع والملاحظات','Parts / notes'],['الصورة','Photo']].map(([ar,e])=>`<th>${label(ar,e)}</th>`).join('')}</tr></thead><tbody>${items.map(i=>{const a=map.get(i.asset_id)||{},s=stateOf(i.condition)||STATES[4],photo=i.photos?.[0];return `<tr><td>${esc(a.asset_no||'')}</td><td>${esc(en?(a.name_en||a.name_ar):a.name_ar||'')}${bi?`<div class="bi">${esc(a.name_en||'')}</div>`:''}</td><td>${esc(a.location_text||'—')}</td><td>${esc(a.brand||'')} ${esc(a.model||'')}</td><td>${label(i.condition,s.en)}</td><td>${esc(i.parts_needed_text||'—')}${i.technician_notes?`<p>${esc(i.technician_notes)}</p>`:''}</td><td>${(i.photos&&i.photos.length)?`<div class="ph">${pickPhotos(i.photos).map(ph=>`<img loading="lazy" decoding="async" class="${ph.type==='defect'?'defect':''}" src="${ph.url}" alt="${esc(en?'Equipment':'الجهاز')}">`).join('')}</div>`:'—'}</td></tr>`;}).join('')}</tbody></table>
+    <table class="rtable"><thead><tr>${[['رقم الأصل','Asset No.'],['الجهاز','Equipment'],['الموقع','Location'],['الماركة والموديل','Brand / model'],['الحالة','Condition'],['القطع والملاحظات','Parts / notes'],['الصورة','Photo']].map(([ar,e])=>`<th>${label(ar,e)}</th>`).join('')}</tr></thead><tbody>${items.map(i=>{const a=map.get(i.asset_id)||{},s=stateOf(i.condition)||STATES[4],photo=i.photos?.[0];return `<tr><td>${esc(a.asset_no||'')}</td><td>${esc(en?(a.name_en||a.name_ar):a.name_ar||'')}${bi?`<div class="bi">${esc(a.name_en||'')}</div>`:''}</td><td>${esc(a.location_text||'—')}</td><td>${esc(a.brand||'')} ${esc(a.model||'')}</td><td>${label(i.condition,s.en)}</td><td>${esc(i.parts_needed_text||'—')}${i.technician_notes?`<p>${esc(i.technician_notes)}</p>`:''}</td><td>${(i.photos&&i.photos.length)?`<div class="ph">${pickPhotos(i.photos).map(ph=>`<img loading="lazy" decoding="async" data-it="${i.id}" data-u="${ph.url}" class="${ph.type==='defect'?'defect':''}" src="${ph.url}" alt="${esc(en?'Equipment':'الجهاز')}">`).join('')}</div>`:'—'}</td></tr>`;}).join('')}</tbody></table>
     ${v.recommendations?`<section class="report-recommendations"><b>${label('التوصيات العامة','Recommendations')}</b><p>${esc(v.recommendations)}</p></section>`:''}<div class="sign"><div>${label('ممثل شركة المحتسب','Al-Mohtaseb representative')}</div><div>${label('ممثل العميل','Client representative')}</div></div><footer class="report-footer">${label('سجل نتائج الصيانة','Maintenance inspection record')} · ${preview?'—':esc(v.report_no||'—')}</footer></article>`;
 }
 function previewReport(){
@@ -354,5 +354,28 @@ function pickPhotos(list){const all=[...list].sort((x,y)=>(x.type==='general'?0:
 function toggleAllPhotos(){window._allPhotos=!window._allPhotos;const sel=document.getElementById('reportLanguage');renderFinalReport(sel?sel.value:undefined)
   const b=document.getElementById('photoToggle');if(b)b.textContent=window._allPhotos?tr('عرض صورتين فقط','Show 2 photos only'):tr('عرض جميع الصور','Show all photos');if(window.I18N)I18N.refresh&&I18N.refresh()}
 function renderFinalReport(language){const {v,assets,items}=window._finalReport;$('#finalReportContent').innerHTML=reportMarkup(v,assets,items,language);}
+
+/* معرض الصور: النقر على صورة في التقرير يكبّرها مع تنقّل بين كل صور الجهاز (أسهم/سحب)، وEsc للإغلاق */
+(function(){
+  let box=null,list=[],idx=0,tx=null
+  const rtl=()=>document.documentElement.dir==='rtl'
+  const find=id=>{const src=(window._finalReport&&window._finalReport.items)||[];let it=src.find(x=>x.id===id);if(!it&&window._previewReport)it=window._previewReport.items.find(x=>x.id===id);return it}
+  function show(){const p=list[idx];if(!p)return;box.querySelector('img').src=p.url
+    box.querySelector('.lb-cap').textContent='\u200E'+(idx+1)+' / '+list.length+(p.type==='defect'?' · '+(rtl()?'صورة العيب':'Defect photo'):'')
+    box.querySelector('.lb-prev').style.visibility=box.querySelector('.lb-next').style.visibility=list.length>1?'visible':'hidden'}
+  function step(d){if(list.length<2)return;idx=(idx+d+list.length)%list.length;show()}
+  function close(){if(box){box.remove();box=null;document.removeEventListener('keydown',key,true)}}
+  function key(e){if(!box)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}
+    else if(e.key==='ArrowRight'){e.preventDefault();step(rtl()?-1:1)}else if(e.key==='ArrowLeft'){e.preventDefault();step(rtl()?1:-1)}}
+  function open(id,url){const it=find(id);if(!it||!it.photos||!it.photos.length)return
+    list=[...it.photos].sort((x,y)=>(x.type==='general'?0:1)-(y.type==='general'?0:1));idx=Math.max(0,list.findIndex(p=>p.url===url))
+    close();box=document.createElement('div');box.className='lightbox noprint';box.setAttribute('data-no-i18n','');box.setAttribute('role','dialog');box.setAttribute('aria-modal','true')
+    box.innerHTML='<button class="lb-x" aria-label="Close">✕</button><button class="lb-prev" aria-label="Previous">‹</button><img alt=""><button class="lb-next" aria-label="Next">›</button><div class="lb-cap"></div>'
+    box.addEventListener('click',e=>{if(e.target.closest('.lb-x')||e.target===box)close();else if(e.target.closest('.lb-prev'))step(rtl()?1:-1);else if(e.target.closest('.lb-next'))step(rtl()?-1:1)})
+    box.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true})
+    box.addEventListener('touchend',e=>{if(tx==null)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>50)step((dx<0)!==rtl()?1:-1)},{passive:true})
+    document.body.appendChild(box);document.addEventListener('keydown',key,true);show()}
+  document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('.rtable .ph img');if(im)open(im.dataset.it,im.dataset.u)})
+})();
 
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme){try{localStorage.setItem('portal-theme',e.data.portalTheme)}catch(x){}applyPersonal()}});
