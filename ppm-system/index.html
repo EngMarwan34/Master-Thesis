@@ -454,13 +454,14 @@ async function faultsPage(){
 }
 
 async function clientHome(){
-  const {data:visits=[]} = await sb.from("visits").select("*").eq("status","approved").order("visit_date",{ascending:false});
+  const {data:visits=[]} = await sb.from("visits").select("*,clients(name_ar)").eq("status","approved").order("visit_date",{ascending:false});
+  const multi = new Set(visits.map(v=>v.client_id)).size>1;
   const body = `<div class="card"><h3>تقارير الصيانة الوقائية</h3>
     ${visits.length?`<div class="list" style="margin-top:10px">${visits.map(v=>`
       <button class="item" onclick="location.hash='#/report/${v.id}'">
         <span class="edge" style="background:var(--ok)"></span>
         <span class="body"><span class="t">تقرير ${esc(v.report_no||"")}</span>
-        <span class="s">زيارة ${fmt(v.visit_date)}</span></span><span class="muted">›</span></button>`).join("")}</div>`
+        <span class="s">${multi&&v.clients?esc(v.clients.name_ar)+" · ":""}زيارة ${fmt(v.visit_date)}</span></span><span class="muted">›</span></button>`).join("")}</div>`
       : `<p class="empty">لا توجد تقارير معتمدة بعد.</p>`}</div>`;
   shell("تقاريري", body, `<button class="btn quiet" onclick="logout()">خروج</button>`);
 }

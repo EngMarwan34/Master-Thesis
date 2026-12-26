@@ -10,3 +10,5 @@
 -- 037 (portal_037_tech_complete_undo_exclusions): التوقيع إجباري عبر tech_po_complete (تُلغى tech_po_mark/tech_po_sign)،
 -- استبعاد بنود مع سبب (po_items.delivery_excluded/delivery_note) وملاحظة (purchase_orders.delivery_note)،
 -- tech_po_undo للتراجع قبل الفاتورة، وسجل po_tech_log للمشرفين.
+-- 038 (portal_038_multi_client_accounts): حساب عميل بعدة عملاء: profiles.client_id (الأساسي) + user_clients (الإضافيون)
+-- دوال: client_owns, can_see_client (محدّثة), client_can_see_po_customer (محدّثة), client_po_customers. سياسات visits/visit_items/photos تستخدم client_owns.
