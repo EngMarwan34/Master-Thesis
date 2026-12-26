@@ -6,3 +6,4 @@
 -- سياسات po_* للمشرفين فقط: has_module('po') and my_role()='supervisor'.
 -- 035 (portal_035_delivery_photos): purchase_orders.delivery_photos jsonb (صور تسليم القطع الداخلية، حتى 6، لا تظهر للعميل ولا في المذكرة)
 -- دالة tech_po_add_photo، وسياسات تخزين للفني (delivery-<ts>.jpg)، واستثناء مسارات delivery- من قراءة العميل.
+-- 036 (portal_036_tech_po_file): tech_po_list يُرجع po_file_path/po_file_name، والفني يقرأ ملف أمر الشراء (po-) فقط وليس الفاتورة.
