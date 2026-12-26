@@ -124,6 +124,7 @@ th{color:var(--muted);font-size:12px;font-weight:600}
 .rtable th{background:#F1F5F9;color:#000;font-size:11.5px}
 .rtable td{font-size:12px}
 .rtable img{width:74px;height:56px;object-fit:cover;border-radius:6px}
+.rtable .ph{display:flex;flex-wrap:wrap;gap:3px;min-width:156px}.rtable .ph img.defect{outline:2px solid #DC2626;outline-offset:-2px}
 .sign{display:flex;gap:40px;margin-top:34px}
 .sign div{flex:1;border-top:1px solid #000;padding-top:7px;font-size:12px}
 @media print{
@@ -1161,9 +1162,15 @@ async function rejectVisit(id){
 }
 
 /* ---------------------- التقرير ---------------------- */
+async function printReportAll(){   // الصور كسولة التحميل: نحمّلها كلها قبل الطباعة
+  const imgs=[...document.querySelectorAll('#finalReportContent img')];imgs.forEach(i=>{i.loading='eager'})
+  toast(tr('جارٍ تجهيز الصور للطباعة…','Preparing photos for print…'),2500)
+  await Promise.race([Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))),new Promise(r=>setTimeout(r,25000))])
+  window.print()
+}
 async function reportPage(id){
   const data=await loadVisit(id);window._finalReport=data;window._reportItems=data.items.map(i=>({...i,asset:data.assets.find(a=>a.id===i.asset_id)}));window._reportVisit=data.v;
-  app.innerHTML=`<div class="wrap noprint report-toolbar"><div class="spread">${back('#/client/'+data.v.client_id)}<div class="row"><label for="reportLanguage">${tr('لغة التقرير','Report language')}</label><select id="reportLanguage" class="compact-select" onchange="renderFinalReport(this.value)">${reportLanguageOptions(personal.report_language)}</select><button class="btn quiet sm" onclick="exportVisitParts()">${tr('Excel للقطع','Parts Excel')}</button><button class="btn quiet sm" onclick="shareReport()">${tr('مشاركة','Share')}</button><button class="btn sm" onclick="window.print()">${tr('طباعة / PDF','Print / PDF')}</button></div></div></div><div id="finalReportContent"></div>`;
+  app.innerHTML=`<div class="wrap noprint report-toolbar"><div class="spread">${back('#/client/'+data.v.client_id)}<div class="row"><label for="reportLanguage">${tr('لغة التقرير','Report language')}</label><select id="reportLanguage" class="compact-select" onchange="renderFinalReport(this.value)">${reportLanguageOptions(personal.report_language)}</select><button class="btn quiet sm" onclick="exportVisitParts()">${tr('Excel للقطع','Parts Excel')}</button><button class="btn quiet sm" onclick="shareReport()">${tr('مشاركة','Share')}</button><button class="btn sm" onclick="printReportAll()">${tr('طباعة / PDF','Print / PDF')}</button></div></div></div><div id="finalReportContent"></div>`;
   renderFinalReport(personal.report_language);localize(app);
 }
 
