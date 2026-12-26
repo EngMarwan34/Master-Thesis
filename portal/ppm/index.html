@@ -1168,9 +1168,9 @@ async function printReportAll(){   // الصور كسولة التحميل: نح
   await Promise.race([Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))),new Promise(r=>setTimeout(r,25000))])
   window.print()
 }
-async function reportPage(id){
+async function reportPage(id){window._allPhotos=false;
   const data=await loadVisit(id);window._finalReport=data;window._reportItems=data.items.map(i=>({...i,asset:data.assets.find(a=>a.id===i.asset_id)}));window._reportVisit=data.v;
-  app.innerHTML=`<div class="wrap noprint report-toolbar"><div class="spread">${back('#/client/'+data.v.client_id)}<div class="row"><label for="reportLanguage">${tr('لغة التقرير','Report language')}</label><select id="reportLanguage" class="compact-select" onchange="renderFinalReport(this.value)">${reportLanguageOptions(personal.report_language)}</select><button class="btn quiet sm" onclick="exportVisitParts()">${tr('Excel للقطع','Parts Excel')}</button><button class="btn quiet sm" onclick="shareReport()">${tr('مشاركة','Share')}</button><button class="btn sm" onclick="printReportAll()">${tr('طباعة / PDF','Print / PDF')}</button></div></div></div><div id="finalReportContent"></div>`;
+  app.innerHTML=`<div class="wrap noprint report-toolbar"><div class="spread">${back('#/client/'+data.v.client_id)}<div class="row"><label for="reportLanguage">${tr('لغة التقرير','Report language')}</label><select id="reportLanguage" class="compact-select" onchange="renderFinalReport(this.value)">${reportLanguageOptions(personal.report_language)}</select><button class="btn quiet sm" id="photoToggle" onclick="toggleAllPhotos()">${tr('عرض جميع الصور','Show all photos')}</button><button class="btn quiet sm" onclick="exportVisitParts()">${tr('Excel للقطع','Parts Excel')}</button><button class="btn quiet sm" onclick="shareReport()">${tr('مشاركة','Share')}</button><button class="btn sm" onclick="printReportAll()">${tr('طباعة / PDF','Print / PDF')}</button></div></div></div><div id="finalReportContent"></div>`;
   renderFinalReport(personal.report_language);localize(app);
 }
 
