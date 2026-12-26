@@ -1,5 +1,6 @@
 /* أدوات صور مشتركة: ضغط الصورة قبل الرفع وملء روابط الصور الموقّعة */
-window.pickPhoto=function(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.setAttribute('capture','environment');i.onchange=()=>i.files[0]&&cb(i.files[0]);i.click()}
+/* يفتح الكاميرا أو الاستوديو (اختيار متعدد). opts.capture=true يفرض الكاميرا فقط */
+window.pickPhoto=function(cb,opts){opts=opts||{};const i=document.createElement('input');i.type='file';i.accept='image/*';if(opts.capture)i.setAttribute('capture','environment');else i.multiple=true;i.onchange=async()=>{for(const f of [...i.files])await cb(f)};i.click()}
 window.compressPhoto=async function(file,max=1600){
   const bmp=await createImageBitmap(file,{imageOrientation:'from-image'}).catch(()=>null)
   let w,h,src;if(bmp){w=bmp.width;h=bmp.height;src=bmp}else{src=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=URL.createObjectURL(file)});w=src.width;h=src.height}

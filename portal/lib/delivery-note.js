@@ -7,7 +7,8 @@
   const dd=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):''
   const L=(ar,en)=>'<span class="ar">'+ar+'</span><span class="en">'+en+'</span>'
   window.printDeliveryNote=function(o){
-    const items=(o.items||[]).map((i,n)=>'<tr><td>'+(n+1)+'</td><td class="l">'+esc(i.description)+'</td><td dir="ltr">'+esc(i.code||'—')+'</td><td>'+Number(i.qty||0)+'</td></tr>').join('')||'<tr><td colspan="4">—</td></tr>'
+    const all=o.items||[],dl=all.filter(i=>!i.excluded),ex=all.filter(i=>i.excluded)
+    const items=dl.map((i,n)=>'<tr><td>'+(n+1)+'</td><td class="l">'+esc(i.description)+'</td><td dir="ltr">'+esc(i.code||'—')+'</td><td>'+Number(i.qty||0)+'</td></tr>').join('')||'<tr><td colspan="4">—</td></tr>'
     const w=window.open('','_blank');if(!w){if(window.notify)notify('اسمح بالنوافذ المنبثقة للطباعة / Allow pop-ups to print');else alert('اسمح بالنوافذ المنبثقة للطباعة');return}
     const inst=!!o.installed
     w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مذكرة تسليم / Delivery Note '+esc(o.po_no)+'</title><style>'
@@ -27,6 +28,8 @@
      +'<tr><td class="lb">'+L('تاريخ الأمر','PO Date')+'</td><td class="v">'+esc(dd(o.po_date))+'</td><td class="lb">'+L(inst?'تاريخ التسليم / التركيب':'تاريخ التسليم',inst?'Delivery / Installation Date':'Delivery Date')+'</td><td class="v">'+esc(dd(o.date))+'</td></tr>'
      +'<tr><td class="lb">'+L('الأجهزة','Equipment')+'</td><td class="v" colspan="3">'+esc((o.assets||[]).join('، ')||'—')+'</td></tr></table>'
      +'<table><thead><tr><th style="width:36px">#</th><th>'+L('البند / القطعة','Item / Part Description')+'</th><th style="width:130px">'+L('الكود','Code')+'</th><th style="width:70px">'+L('الكمية','Qty')+'</th></tr></thead><tbody>'+items+'</tbody></table>'
+     +(ex.length?'<div style="margin-top:10px;font-weight:700">'+L('أصناف لم تُسلَّم','Items Not Delivered')+'</div><table><thead><tr><th style="width:36px">#</th><th>'+L('البند','Item')+'</th><th style="width:70px">'+L('الكمية','Qty')+'</th><th style="width:210px">'+L('السبب','Reason')+'</th></tr></thead><tbody>'+ex.map((i,n)=>'<tr><td>'+(n+1)+'</td><td class="l">'+esc(i.description)+'</td><td>'+Number(i.qty||0)+'</td><td class="l">'+esc(i.reason||i.delivery_note||'')+'</td></tr>').join('')+'</tbody></table>':'')
+     +(o.note?'<table><tr><td class="lb">'+L('ملاحظات','Notes')+'</td><td class="v" colspan="3">'+esc(o.note)+'</td></tr></table>':'')
      +'<div class="ack"><div>أقرّ أنا الموقّع أدناه باستلام الأعمال / القطع المذكورة أعلاه بحالة سليمة'+(inst?' وتم تركيبها وتشغيلها بنجاح':'')+'.</div><div class="en">I, the undersigned, acknowledge receipt of the above-mentioned works / items in good condition'+(inst?', installed and operated successfully':'')+'.</div></div>'
      +'<div class="sig"><div>'+(o.sigUrl?'<img src="'+esc(o.sigUrl)+'" alt="">':'')+'<b>'+L('المستلم (العميل)','Receiver (Customer)')+'</b>'+esc(o.signed_by||'')+(o.signer_title?' — '+esc(o.signer_title):'')+'<br><small>'+(o.signed_at?esc(dt(o.signed_at)):'التاريخ / Date: ........')+'</small></div>'
      +'<div><b>'+L('المسلّم (المحتسب)','Delivered by (Al-Mohtaseb)')+'</b><small>الاسم والتوقيع / Name &amp; Signature</small><img class="stamp" src="'+BASE+'stamp.png" alt=""></div></div>'

@@ -22,8 +22,8 @@ addEventListener('hashchange',render)
 document.addEventListener('click',e=>{const p=e.target.closest('tr[data-p]');if(p)location.hash='p='+p.dataset.p})
 async function load(){
   const [a,b,c,d]=await Promise.all([
-    sb.from('purchase_orders').select('id,po_no,po_date,amount,invoice_status,invoice_no,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at,delivered_at,po_file_path,po_file_name,invoice_file_path,invoice_file_name,signature_path,signed_by,signer_title,signed_at').order('po_date',{ascending:false}),
-    sb.from('po_items').select('id,po_id,description,code,qty,supplied_qty,status,asset_id').order('created_at'),
+    sb.from('purchase_orders').select('id,po_no,po_date,amount,invoice_status,invoice_no,ordered_at,arrived_at,eta_days,installed_at,invoiced_at,paid_at,delivered_at,delivery_note,po_file_path,po_file_name,invoice_file_path,invoice_file_name,signature_path,signed_by,signer_title,signed_at').order('po_date',{ascending:false}),
+    sb.from('po_items').select('id,po_id,description,code,qty,supplied_qty,status,asset_id,delivery_excluded,delivery_note').order('created_at'),
     sb.from('po_assets').select('po_id,device_status,assets(name_ar,asset_no)'),
     sb.from('clients').select('name_ar').limit(1)])
   const err=a.error||b.error||c.error;if(err)throw err
@@ -51,9 +51,9 @@ function orderPage(id){
    +(files?'<div class="sec"><h2>المرفقات</h2></div><div class="grid2">'+files+'</div>':'')
    +(A.length?'<div class="sec"><h2>الأجهزة</h2></div><div class="chips">'+A.map(a=>'<div class="achip"><b>'+esc(aname(a.assets))+'</b><span class="badge '+devCls(a.device_status)+'">'+esc(a.device_status||'')+'</span></div>').join('')+'</div>':'')
    +'<div class="sec"><h2>البنود</h2></div><div class="tw"><table><thead><tr><th>#</th><th>البند</th><th>الكمية</th><th>المورَّد</th><th>الحالة</th></tr></thead><tbody>'
-   +(I.length?I.map((i,n)=>'<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+'</td><td>'+num(i.qty)+'</td><td>'+num(i.supplied_qty)+'</td><td><span class="badge '+itCls(i.status)+'">'+esc(i.status)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="empty">لا توجد بنود مسجلة بعد.</td></tr>')+'</tbody></table></div>'
+   +(I.length?I.map((i,n)=>'<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+(i.delivery_excluded?'<div class="hint" style="color:var(--bad)">لم يُسلَّم: '+esc(i.delivery_note||'')+'</div>':'')+'</td><td>'+num(i.qty)+'</td><td>'+num(i.supplied_qty)+'</td><td><span class="badge '+itCls(i.status)+'">'+esc(i.status)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="empty">لا توجد بنود مسجلة بعد.</td></tr>')+'</tbody></table></div>'
   if(HASDEL(o))$('#prn').onclick=()=>printNote(o,I,A)
   $('#app').onclick=async e=>{const k=e.target.dataset.fopen;if(!k)return;const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(o[k+'_file_path'],120);if(error)return toast('تعذر فتح الملف');window.open(data.signedUrl,'_blank','noopener')}}
 async function printNote(o,I,A){let u=null;if(o.signature_path){const {data}=await sb.storage.from(BUCKET).createSignedUrl(o.signature_path,3600);u=data&&data.signedUrl}
-  printDeliveryNote({customer:cname,po_no:o.po_no,po_date:o.po_date,date:o.installed_at||o.delivered_at,installed:!!o.installed_at,assets:A.map(a=>aname(a.assets)).filter(Boolean),items:I,signed_by:o.signed_by,signer_title:o.signer_title,signed_at:o.signed_at,sigUrl:u})}
+  printDeliveryNote({customer:cname,po_no:o.po_no,po_date:o.po_date,date:o.installed_at||o.delivered_at,installed:!!o.installed_at,assets:A.map(a=>aname(a.assets)).filter(Boolean),items:I.map(i=>({...i,excluded:i.delivery_excluded,reason:i.delivery_note})),note:o.delivery_note,signed_by:o.signed_by,signer_title:o.signer_title,signed_at:o.signed_at,sigUrl:u})}
 render()

@@ -69,3 +69,6 @@ a.mod:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--bran
 @media(max-width:700px){.cmdk-hint{display:none}}
 
 #fui-tip{position:absolute;display:none;top:0;left:0;z-index:300;background:#152d46;color:#fff;font:12.5px/1.5 'IBM Plex Sans Arabic',Tahoma,sans-serif;padding:6px 11px;border-radius:9px;pointer-events:none;max-width:260px;opacity:0;transition:opacity .12s}#fui-tip.on{opacity:1}
+/* جوال: شريط الأعلى لا يتجاوز عرض الشاشة */
+@media(max-width:520px){header{padding:0 8px;gap:6px}.brand{font-size:15px;gap:6px}.brand img{height:28px}button.ghost{padding:0 9px;min-height:36px}#logout{font-size:13px;padding:0 8px}#avatar{width:32px;height:32px;font-size:13px}}
+html,body{overflow-x:hidden}
