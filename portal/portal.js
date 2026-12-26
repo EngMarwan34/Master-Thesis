@@ -112,7 +112,7 @@ const toShell=(id,h)=>{const rest=id==='ppm'?h.replace(/^#\/?/,''):h.slice(1).re
 addEventListener('message',e=>{if(e.origin!==location.origin||!e.data)return
   const id=$('frame').dataset.id;if(!id)return
   if(typeof e.data.portalBack==='string'){   // زر «رجوع» داخل الصفحة: إن كانت الوجهة هي الصفحة السابقة في السجل نرجع فعلاً بدل إضافة سجل جديد
-    const nh=toShell(id,e.data.portalBack);if(history.state&&history.state.prev===nh){history.back();return}
+    const nh=toShell(id,e.data.portalBack);if(history.state&&typeof history.state.prev==='string'&&(history.state.prev===nh||history.state.prev.startsWith('#/'+id))){history.back();return}   // نرجع إلى الصفحة التي جئت منها فعلاً
     if(location.hash!==nh)location.hash=nh;return}
   if(typeof e.data.portalNav!=='string')return
   const nh=toShell(id,e.data.portalNav)
