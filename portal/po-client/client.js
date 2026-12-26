@@ -7,6 +7,7 @@ const BUCKET='po-files'
 const money=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
 const num=v=>v===''||v==null?0:Number(v)
 const STEPS=[['issued','تم إصدار أمر الشراء'],['ordered_at','تم طلب القطع'],['arrived_at','وصلت القطع'],['delivered_at','تم تسليم القطع'],['installed_at','تم التركيب'],['invoiced_at','تم إصدار الفاتورة'],['paid_at','تم سداد قيمة أمر الشراء']]
+const HASDEL=p=>!!(p.installed_at||p.delivered_at||p.signature_path)
 const isDone=(p,k)=>k==='issued'||(k==='delivered_at'?!!(p.delivered_at||p.installed_at):!!p[k])
 const stage=p=>{let n=1;for(let i=1;i<STEPS.length;i++)if(isDone(p,STEPS[i][0]))n=i+1;else break;return n}
 const stageBadge=p=>{const n=stage(p);return '<span class="badge '+(n===STEPS.length?'b-ok':n===1?'b-mute':'b-info')+'">'+(n===STEPS.length?'✓ ':'')+STEPS[n-1][1]+'</span>'}
@@ -43,7 +44,7 @@ function fileBtn(o,kind,label){return o[kind+'_file_path']?'<div class="card" st
 function orderPage(id){
   const o=pos.find(x=>x.id===id),I=items.filter(i=>i.po_id===id),A=assetsByPo[id]||[],done=I.filter(i=>i.status==='تم التوريد').length,st=stage(o)
   const files=fileBtn(o,'po','صورة أمر الشراء')+fileBtn(o,'invoice','صورة الفاتورة')
-  $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / أمر شراء</div><h1>أمر شراء <span dir="ltr">'+esc(o.po_no)+'</span></h1></div><span class="spacer"></span>'+(o.installed_at?'<button class="primary" id="prn">🖨 طباعة مذكرة التسليم</button>':'')+'</div>'
+  $('#app').innerHTML='<div class="heading"><div><div class="crumb"><a href="#" style="color:inherit">أوامر الشراء</a> / أمر شراء</div><h1>أمر شراء <span dir="ltr">'+esc(o.po_no)+'</span></h1></div><span class="spacer"></span>'+(HASDEL(o)?'<button class="primary" id="prn">🖨 طباعة مذكرة التسليم</button>':'')+'</div>'
    +'<div class="stats"><div class="stat"><b>'+esc(o.po_date||'—')+'</b><span>تاريخ الأمر</span></div><div class="stat"><b>'+money(o.amount)+'</b><span>المبلغ (ر.س)</span></div><div class="stat"><b>'+payBadge(o)+'</b><span>حالة السداد'+(o.paid_at?' · '+esc(o.paid_at):'')+'</span></div><div class="stat"><b>'+done+' / '+I.length+'</b><span>بنود مورَّدة</span></div>'+(o.invoice_no?'<div class="stat"><b dir="ltr">'+esc(o.invoice_no)+'</b><span>رقم الفاتورة</span></div>':'')+'</div>'
    +'<div class="sec"><h2>مراحل أمر الشراء</h2></div><div class="steps">'+STEPS.map(([k,l],n)=>{const d=k==='issued'?(o.po_date||o.created_at||'مُصدر'):k==='delivered_at'?(o.delivered_at||o.installed_at):o[k],dn=isDone(o,k),nxt=n===st&&n<STEPS.length,eta=k==='ordered_at'&&o.eta_days&&o.ordered_at?addDays(o.ordered_at,o.eta_days):null,late=eta&&!o.arrived_at&&eta<today()
      return '<div class="step '+(dn?'done':nxt?'next':'')+'"><div class="dot">'+(dn?'✓':n+1)+'</div><b>'+l+'</b><small>'+(dn?esc(String(d).slice(0,10)):'')+'</small>'+(eta?'<small style="'+(late?'color:var(--bad);font-weight:700':'')+'">متوقع الوصول '+eta+(late?' · متأخر':'')+'</small>':'')+'</div>'}).join('')+'</div>'
@@ -51,7 +52,7 @@ function orderPage(id){
    +(A.length?'<div class="sec"><h2>الأجهزة</h2></div><div class="chips">'+A.map(a=>'<div class="achip"><b>'+esc(aname(a.assets))+'</b><span class="badge '+devCls(a.device_status)+'">'+esc(a.device_status||'')+'</span></div>').join('')+'</div>':'')
    +'<div class="sec"><h2>البنود</h2></div><div class="tw"><table><thead><tr><th>#</th><th>البند</th><th>الكمية</th><th>المورَّد</th><th>الحالة</th></tr></thead><tbody>'
    +(I.length?I.map((i,n)=>'<tr><td>'+(n+1)+'</td><td>'+esc(i.description)+'</td><td>'+num(i.qty)+'</td><td>'+num(i.supplied_qty)+'</td><td><span class="badge '+itCls(i.status)+'">'+esc(i.status)+'</span></td></tr>').join(''):'<tr><td colspan="5" class="empty">لا توجد بنود مسجلة بعد.</td></tr>')+'</tbody></table></div>'
-  if(o.installed_at)$('#prn').onclick=()=>printNote(o,I,A)
+  if(HASDEL(o))$('#prn').onclick=()=>printNote(o,I,A)
   $('#app').onclick=async e=>{const k=e.target.dataset.fopen;if(!k)return;const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(o[k+'_file_path'],120);if(error)return toast('تعذر فتح الملف');window.open(data.signedUrl,'_blank','noopener')}}
 async function printNote(o,I,A){let u=null;if(o.signature_path){const {data}=await sb.storage.from(BUCKET).createSignedUrl(o.signature_path,3600);u=data&&data.signedUrl}
   printDeliveryNote({customer:cname,po_no:o.po_no,po_date:o.po_date,date:o.installed_at||o.delivered_at,installed:!!o.installed_at,assets:A.map(a=>aname(a.assets)).filter(Boolean),items:I,signed_by:o.signed_by,signer_title:o.signer_title,signed_at:o.signed_at,sigUrl:u})}
