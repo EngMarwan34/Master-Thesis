@@ -456,13 +456,18 @@ async function faultsPage(){
 async function clientHome(){
   const {data:visits=[]} = await sb.from("visits").select("*,clients(name_ar)").eq("status","approved").order("visit_date",{ascending:false});
   const multi = new Set(visits.map(v=>v.client_id)).size>1;
-  const body = `<div class="card"><h3>تقارير الصيانة الوقائية</h3>
-    ${visits.length?`<div class="list" style="margin-top:10px">${visits.map(v=>`
+  const ids = [...new Set(visits.filter(v=>v.visit_type==="emergency"&&v.target_asset_id).map(v=>v.target_asset_id))];
+  const names = {};
+  if(ids.length){ const {data:as=[]} = await sb.from("assets").select("id,name_ar,asset_no").in("id",ids); as.forEach(a=>names[a.id]=a.name_ar+(a.asset_no?" · "+a.asset_no:"")); }
+  const row = (v,emg) => `
       <button class="item" onclick="location.hash='#/report/${v.id}'">
-        <span class="edge" style="background:var(--ok)"></span>
-        <span class="body"><span class="t">تقرير ${esc(v.report_no||"")}</span>
-        <span class="s">${multi&&v.clients?esc(v.clients.name_ar)+" · ":""}زيارة ${fmt(v.visit_date)}</span></span><span class="muted">›</span></button>`).join("")}</div>`
-      : `<p class="empty">لا توجد تقارير معتمدة بعد.</p>`}</div>`;
+        <span class="edge" style="background:${emg?"var(--down)":"var(--ok)"}"></span>
+        <span class="body"><span class="t">${emg?"⚡ ":""}${tr("تقرير","Report")} ${esc(v.report_no||"")}</span>
+        <span class="s">${multi&&v.clients?esc(v.clients.name_ar)+" · ":""}${emg&&names[v.target_asset_id]?esc(names[v.target_asset_id])+" · ":""}${tr("زيارة","Visit")} ${fmt(v.visit_date)}</span></span><span class="muted">›</span></button>`;
+  const prev = visits.filter(v=>v.visit_type!=="emergency"), emg = visits.filter(v=>v.visit_type==="emergency");
+  const card = (title,list,isEmg,empty) => `<div class="card" style="margin-bottom:14px"><h3>${title}</h3>${list.length?`<div class="list" style="margin-top:10px">${list.map(v=>row(v,isEmg)).join("")}</div>`:`<p class="empty">${empty}</p>`}</div>`;
+  const body = card(tr("تقارير الصيانة الوقائية","Preventive maintenance reports"),prev,false,tr("لا توجد تقارير وقائية معتمدة بعد.","No approved preventive reports yet."))
+    + card("⚡ "+tr("تقارير الصيانة الطارئة","Emergency maintenance reports"),emg,true,tr("لا توجد تقارير طارئة.","No emergency reports."));
   shell("تقاريري", body, `<button class="btn quiet" onclick="logout()">خروج</button>`);
 }
 
