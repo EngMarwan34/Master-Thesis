@@ -1,5 +1,5 @@
 /* Personal workspace, short inspections, internal discussion and report preview. */
-const personalDefaults={language:'ar',theme:'system',density:'comfortable',notifications:true,report_language:'bilingual'};
+const personalDefaults={language:'ar',theme:'light',density:'comfortable',notifications:true,report_language:'bilingual'};
 let personal={...personalDefaults};
 const tr=(ar,en)=>personal.language==='en'?en:ar;
 const uiWords={
@@ -163,6 +163,8 @@ function applyPersonal(){
   if(typeof me!=='undefined'&&me)localStorage.setItem('ppm:preferences:'+me.id,JSON.stringify(personal));
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(personal.theme==='system')applyPersonal();});
+/* تغيير المظهر/اللغة من غلاف البوابة يُطبَّق فوراً هنا (والتفضيل نفسه محفوظ في حساب المستخدم) */
+addEventListener('message',e=>{if(e.origin!==location.origin||!e.data)return;const d=e.data;if(d.portalTheme){personal.theme=d.portalTheme;applyPersonal();}if(d.portalLang&&d.portalLang!==personal.language){personal.language=d.portalLang;applyPersonal();if(typeof route==='function')route();}});
 function workspaceEnhance(){
   const collapsed=localStorage.getItem('ppm:sidebar:'+me.id)==='collapsed';
   $('.workspace-shell')?.classList.toggle('sidebar-collapsed',collapsed);

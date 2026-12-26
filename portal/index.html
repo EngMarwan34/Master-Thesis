@@ -1,7 +1,7 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#255ee8"><title>المحتسب | البوابة الموحدة</title>
 <link rel="icon" href="logo.png"><link rel="stylesheet" href="portal.css">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}</script></head>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||'light'}catch(e){}</script></head>
 <body>
 <div id="boot" aria-hidden="true"><img src="logo.png" alt=""><i></i></div>
 <section id="login" hidden><form id="loginForm" class="auth" novalidate>
@@ -21,7 +21,8 @@
     <span class="spacer"></span>
     <button id="search" class="ghost" data-tip="بحث سريع (Ctrl+K)" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع (Ctrl+K)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
     <button id="theme" class="ghost" data-tip="الوضع الفاتح / الداكن" aria-label="تبديل الوضع الداكن"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
-    <div class="user"><b id="avatar"></b><span id="who"></span></div>
+    <div class="user" style="cursor:pointer" title="تفضيلاتي / Preferences"><b id="avatar"></b><span id="who"></span></div>
+    <div id="prefMenu" class="pop" hidden><b data-k="lang">اللغة</b><div class="seg"><button data-lang="ar">العربية</button><button data-lang="en">English</button></div><b data-k="look">المظهر</b><div class="seg"><button data-theme="light">فاتح</button><button data-theme="dark">داكن</button></div></div>
     <button id="logout" class="ghost" data-tip="تسجيل الخروج">خروج</button>
   </header>
   <div id="bar" hidden></div>

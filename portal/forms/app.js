@@ -485,7 +485,7 @@ $("#aexp").onclick = async () => {
 (async () => { try { const {data} = await sb.from("portal_settings").select("value").eq("key","forms_names").maybeSingle();
   if (data && data.value) { Object.assign(NAMES, data.value); buildPanel(); } } catch {} })();
 // الثيم
-try { document.documentElement.dataset.theme = localStorage.getItem("portal-theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"); } catch {}
+try { document.documentElement.dataset.theme = localStorage.getItem("portal-theme") || "light"; } catch {}
 addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.portalTheme) document.documentElement.dataset.theme = e.data.portalTheme; });
 (async () => { try { const {data} = await sb.from("portal_settings").select("value").eq("key","receipt_terms").maybeSingle();
   if (data && Array.isArray(data.value) && data.value.length) { TERMS.splice(0, TERMS.length, ...data.value); if (cur === "receipt") { buildPanel(); draw(); } } } catch {} })();

@@ -25,7 +25,7 @@ const cIdx=c=>Math.max(0,categories.indexOf(c)),pIdx=p=>Math.max(0,priority.inde
 let me,team=[],inbox=[],week=[],date=today,selected=null,filter=-1,level=-1,timer,drag=null,canEdit=false
 const get=id=>[...inbox,...week].find(t=>t.id==id)
 
-try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}
+try{document.documentElement.dataset.theme=localStorage.getItem('portal-theme')||'light'}catch(e){}
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.portalTheme)document.documentElement.dataset.theme=e.data.portalTheme})
 async function init(){
   $('tickets').innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>'

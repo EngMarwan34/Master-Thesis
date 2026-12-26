@@ -72,3 +72,5 @@ a.mod:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--bran
 /* جوال: شريط الأعلى لا يتجاوز عرض الشاشة */
 @media(max-width:520px){header{padding:0 8px;gap:6px}.brand{font-size:15px;gap:6px}.brand img{height:28px}button.ghost{padding:0 9px;min-height:36px}#logout{font-size:13px;padding:0 8px}#avatar{width:32px;height:32px;font-size:13px}}
 html,body{overflow-x:hidden}
+
+.pop{position:absolute;top:62px;inset-inline-end:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px;display:grid;gap:8px;z-index:30;min-width:210px}.pop[hidden]{display:none}.pop>b{font-size:13px;color:var(--muted)}.seg{display:flex;gap:6px}.seg button{flex:1;border:1px solid var(--line);background:none;border-radius:10px;min-height:36px;padding:0 10px;color:inherit}.seg button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
