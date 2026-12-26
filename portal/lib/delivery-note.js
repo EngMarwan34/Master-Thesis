@@ -18,7 +18,7 @@
      +'td.lb{background:#e2efda;font-weight:700;width:17%}th{background:#ddebf7;font-weight:700}td.l{text-align:right}td.v{text-align:right;width:33%}'
      +'.ar{display:block}.en{display:block;direction:ltr;font-size:11px;color:#333}.lb .en{color:#333}'
      +'.ack{margin:14px 0 4px;line-height:1.7}.ack .en{text-align:left}'
-     +'.sig{display:flex;gap:40px;margin-top:30px}.sig>div{flex:1;border-top:1px solid #000;padding-top:4px;min-height:120px}.sig img{height:70px;display:block}.sig small{color:#444}'
+     +'.sig{display:flex;gap:40px;margin-top:30px}.sig>div{flex:1;border-top:1px solid #000;padding-top:4px;min-height:120px}.sig img{height:70px;display:block}.sig .stamp{height:100px;margin:6px auto 0}.sig small{color:#444}'
      +'.ft{margin-top:26px;font-size:11px;color:#555;display:flex;justify-content:space-between}'
      +'</style></head><body>'
      +'<img class="hd" src="'+BASE+'letterhead.jpg" alt="">'
@@ -29,10 +29,10 @@
      +'<table><thead><tr><th style="width:36px">#</th><th>'+L('البند / القطعة','Item / Part Description')+'</th><th style="width:130px">'+L('الكود','Code')+'</th><th style="width:70px">'+L('الكمية','Qty')+'</th></tr></thead><tbody>'+items+'</tbody></table>'
      +'<div class="ack"><div>أقرّ أنا الموقّع أدناه باستلام الأعمال / القطع المذكورة أعلاه بحالة سليمة'+(inst?' وتم تركيبها وتشغيلها بنجاح':'')+'.</div><div class="en">I, the undersigned, acknowledge receipt of the above-mentioned works / items in good condition'+(inst?', installed and operated successfully':'')+'.</div></div>'
      +'<div class="sig"><div>'+(o.sigUrl?'<img src="'+esc(o.sigUrl)+'" alt="">':'')+'<b>'+L('المستلم (العميل)','Receiver (Customer)')+'</b>'+esc(o.signed_by||'')+(o.signer_title?' — '+esc(o.signer_title):'')+'<br><small>'+(o.signed_at?esc(dt(o.signed_at)):'التاريخ / Date: ........')+'</small></div>'
-     +'<div><b>'+L('المسلّم (المحتسب)','Delivered by (Al-Mohtaseb)')+'</b><small>الاسم والتوقيع / Name &amp; Signature</small></div></div>'
+     +'<div><b>'+L('المسلّم (المحتسب)','Delivered by (Al-Mohtaseb)')+'</b><small>الاسم والتوقيع / Name &amp; Signature</small><img class="stamp" src="'+BASE+'stamp.png" alt=""></div></div>'
      +'<div class="ft"><span>شركة المحتسب · Al-Mohtaseb Company</span><span>طُبعت بتاريخ / Printed on: '+esc(dt(new Date()))+'</span></div></body></html>')
     w.document.close()
-    const im=w.document.querySelector('.sig img'),hd=w.document.querySelector('.hd'),go=()=>setTimeout(()=>w.print(),300)
-    let n=0;const need=[im,hd].filter(Boolean);need.forEach(x=>{if(x.complete){n++}else{x.onload=x.onerror=()=>{if(++n>=need.length)go()}}});if(n>=need.length)go()
+    const im=w.document.querySelector('.sig img:not(.stamp)'),st=w.document.querySelector('.stamp'),hd=w.document.querySelector('.hd'),go=()=>setTimeout(()=>w.print(),300)
+    let n=0;const need=[im,hd,st].filter(Boolean);need.forEach(x=>{if(x.complete){n++}else{x.onload=x.onerror=()=>{if(++n>=need.length)go()}}});if(n>=need.length)go()
   }
 })()

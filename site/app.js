@@ -166,7 +166,7 @@ const FORMS = {
     <table><tr><th style="width:34px">م</th><th>البيـــــــــــــــــــان</th><th style="width:70px">الكميه</th><th style="width:90px">سعر الوحده</th><th style="width:100px">القيمه الكليه</th></tr>${body}
     <tr class="tot"><td colspan="4">الاجمالي</td><td>${nz(tot)}</td></tr></table>
     ${sig("مقدم الطلب","مدير القسم","اداره المشتريات")}
-    <div class="sp" style="margin-top:34px">اعتماد مدير الصيانه</div>`;
+    <div class="sp" style="margin-top:34px;position:relative">اعتماد مدير الصيانه<img src="stamp.png" style="position:absolute;height:92px;left:50%;top:22px;margin-left:-46px"></div>`;
   },
   excel(ws, d) {
     const n = d.custs.length, S = 5*n - 10;
@@ -275,7 +275,7 @@ const FORMS = {
     ${d.devs.map((v,i) => `<table style="margin-top:6px">${row("الجهاز "+(i+1), v.type, "الماركة / الموديل", v.brand)}${row("الرقم التسلسلي", v.serial, "الملحقات", v.access)}<tr><td class="lb">العطل</td><td colspan="3" style="text-align:right">${esc(v.fault)}</td></tr><tr><td class="lb">الحالة عند الاستلام</td><td colspan="3" style="text-align:right">${esc(v.cond)}</td></tr></table>${thumbs(v.photos)}`).join("")}
     <div style="font-weight:700;margin:6px 0 2px;font-size:13px">الشروط والأحكام</div>
     <ol style="margin:0;padding-right:20px;font-size:10.5px;line-height:1.5;text-align:right">${(d.terms || TERMS).map(x => `<li>${esc(x)}</li>`).join("")}</ol>
-    <div style="margin-top:6px;border-top:1px solid #000;padding-top:2px;font-size:12px;width:50%"><b>توقيع العميل</b> ${esc(d.cname)}${d.sig ? `<img src="${d.sig}" style="height:54px;display:block">` : `<div style="height:54px"></div>`}</div>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:6px"><div style="border-top:1px solid #000;padding-top:2px;font-size:12px;width:50%"><b>توقيع العميل</b> ${esc(d.cname)}${d.sig ? `<img src="${d.sig}" style="height:54px;display:block">` : `<div style="height:54px"></div>`}</div><div style="text-align:center;font-size:11px"><img src="stamp.png" style="height:84px;display:block;margin:0 auto"></div></div>
     <div style="margin:6px 0;border:2px solid #000;padding:2px 8px;font-weight:700;font-size:12px;text-align:center;background:#f2f2f2">لا يُسلَّم الجهاز إلا برمز التسليم المرسل للعميل على الواتساب</div>
     ${d.delivered_at ? `<div style="font-weight:700">✓ تم التسليم إلى ${esc(d.delivery.name)} · ${esc(new Date(d.delivered_at).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh"}))}</div>${thumbs(d.delivery.photos)}` : `<div style="color:#777;font-size:12px">لم يُسلَّم بعد</div>`}`;
   }
