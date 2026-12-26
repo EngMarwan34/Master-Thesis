@@ -108,10 +108,15 @@ function route(){
   else if(!m.custom){const want=sub||(id==='ppm'?'#/':'#');if(!sameSub(id,frameHash(),want)){try{const w=$('frame').contentWindow;w.location.replace(w.location.pathname+w.location.search+want)}catch(e){}}}
 }
 /* صفحات الأقسام تُبلغ الغلاف بتنقّلها؛ الغلاف يضيف سجلاً واحداً فقط */
-addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||typeof e.data.portalNav!=='string')return
-  const id=$('frame').dataset.id;if(!id)return;const h=e.data.portalNav
-  const rest=id==='ppm'?h.replace(/^#\/?/,''):h.slice(1).replace('=','/'),nh='#/'+id+(rest?'/'+rest:'')
-  if(location.hash!==nh)location.hash=nh})
+const toShell=(id,h)=>{const rest=id==='ppm'?h.replace(/^#\/?/,''):h.slice(1).replace('=','/');return '#/'+id+(rest?'/'+rest:'')}
+addEventListener('message',e=>{if(e.origin!==location.origin||!e.data)return
+  const id=$('frame').dataset.id;if(!id)return
+  if(typeof e.data.portalBack==='string'){   // زر «رجوع» داخل الصفحة: إن كانت الوجهة هي الصفحة السابقة في السجل نرجع فعلاً بدل إضافة سجل جديد
+    const nh=toShell(id,e.data.portalBack);if(history.state&&history.state.prev===nh){history.back();return}
+    if(location.hash!==nh)location.hash=nh;return}
+  if(typeof e.data.portalNav!=='string')return
+  const nh=toShell(id,e.data.portalNav)
+  if(location.hash!==nh){const prev=location.hash;location.hash=nh;try{history.replaceState({prev},'')}catch(_){}}})
 function greeting(){const h=+new Date().toLocaleString('en-US',{timeZone:'Asia/Riyadh',hour:'numeric',hour12:false}),g=L().greet;return h<12?g[0]:h<18?g[1]:g[2]}
 const roleName=()=>me.role==='supervisor'&&me.scope==='limited'?L().lim:({supervisor:L().sup,technician:L().tech,client:L().client}[me.role]||'')
 async function home(){

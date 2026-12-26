@@ -289,7 +289,7 @@ function shell(title, html, bar=""){
   workspaceEnhance();
   if(window.animNums)animNums(app);
 }
-const back = h => { if(me&&me.role==="client"&&String(h).startsWith("#/client/")) h="#/"; return `<button class="btn quiet sm" onclick="navHash='${h}'">رجوع</button>`; };
+const back = h => { if(me&&me.role==="client"&&String(h).startsWith("#/client/")) h="#/"; return `<button class="btn quiet sm" onclick="__back('${h}')">رجوع</button>`; };
 
 async function route(){
   if(scanner){ try{await scanner.stop()}catch(e){} scanner=null; }

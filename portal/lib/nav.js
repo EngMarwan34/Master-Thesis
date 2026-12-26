@@ -12,6 +12,10 @@
     try{if(location.hash!==h&&!(h==='#'&&location.hash===''))location.replace(location.pathname+location.search+h)}catch(e){location.hash=h}
     try{parent.postMessage({portalNav:location.hash},location.origin)}catch(e){}
   }
+  window.__back=function(h){   // زر «رجوع»: يعود في السجل إن أمكن
+    h=norm(h);if(!framed){location.hash=h;return}
+    try{parent.postMessage({portalBack:h},location.origin)}catch(e){window.__nav(h)}
+  }
   Object.defineProperty(window,'navHash',{get:()=>location.hash,set:v=>window.__nav(v),configurable:true})
   document.addEventListener('click',e=>{
     if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey)return
