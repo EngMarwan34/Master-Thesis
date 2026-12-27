@@ -123,6 +123,7 @@ th{color:var(--muted);font-size:12px;font-weight:600}
 .rtable td{font-size:12px}
 .rtable img{width:74px;height:56px;object-fit:cover;border-radius:6px}
 .rtable .ph img{cursor:zoom-in}
+.nbadge{margin-inline-start:auto;background:#DC2626;color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font:700 12px/20px system-ui;text-align:center}
 .lightbox{position:fixed;inset:0;z-index:9999;background:rgba(8,12,20,.92);display:flex;align-items:center;justify-content:center}
 .lightbox>img{max-width:92vw;max-height:84vh;object-fit:contain;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .lightbox button{position:absolute;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;width:46px;height:46px;font-size:28px;line-height:1;cursor:pointer}
@@ -288,12 +289,12 @@ function icon(name){
   const paths={menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',home:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 11h18"/>',arrow:'<path d="m9 5 7 7-7 7"/>',logout:'<path d="M9 5H5v14h4M13 8l4 4-4 4M8 12h13"/>',check:'<path d="m5 12 4 4L19 6"/>',tool:'<path d="M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-4 3-3-3z"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'};
   return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.home}</svg>`;
 }
-function shell(title, html, bar=""){
+function shell(title, html, bar=""){setTimeout(()=>{try{loadReqBadge()}catch(e){}},0);
   const roleAr={supervisor:"مشرف فرع",technician:"فني ميداني",client:"حساب عميل"}[me.role];
   const page=location.hash.split('/')[1]||'',nav=(href,text,ico,active)=>`<a class="nav-link ${active?'active':''}" ${active?'aria-current="page"':''} href="${href}" aria-label="${esc(text)}" title="${esc(uiWords[text]&&personal.language==='en'?uiWords[text]:text)}">${icon(ico)}<span>${text}</span></a>`;
   app.innerHTML=`<a class="skip-link" href="#mainContent" onclick="event.preventDefault();document.getElementById('mainContent').focus()">${tr('انتقل إلى المحتوى','Skip to content')}</a><div class="workspace-shell">
     <aside class="sidebar noprint" id="workspaceSidebar"><a class="brand-lockup" href="#/"><img src="${LOGO}" alt="شعار المحتسب"><span>${esc(preferences.display_name)}<small>إدارة الصيانة</small></span></a><div class="nav-caption">مساحة العمل</div><nav aria-label="القائمة الرئيسية">
-    ${nav('#/',me.role==='client'?'تقاريري':'لوحة المتابعة','home',!page)}${me.role!=='client'?nav('#/schedule','جدولة الوقائية','calendar',page==='schedule'):''}${me.role==='supervisor'?nav('#/faults','الأعطال المفتوحة','tool',page==='faults'):''}${me.role==='supervisor'&&me.scope!=='limited'?nav('#/settings','الإعدادات','tool',page==='settings'):''}${nav('#/preferences',tr('تفضيلاتي','My preferences'),'person',page==='preferences')}</nav>
+    ${nav('#/',me.role==='client'?'تقاريري':'لوحة المتابعة','home',!page)}${me.role!=='client'?nav('#/schedule','جدولة الوقائية','calendar',page==='schedule'):''}${me.role==='supervisor'?nav('#/requests',tr('طلبات العملاء','Client requests'),'calendar',page==='requests')+'':''}${me.role==='client'?nav('#/devices',tr('أجهزتي','My devices'),'tool',page==='devices'):''}${me.role==='supervisor'?nav('#/faults','الأعطال المفتوحة','tool',page==='faults'):''}${me.role==='supervisor'&&me.scope!=='limited'?nav('#/settings','الإعدادات','tool',page==='settings'):''}${nav('#/preferences',tr('تفضيلاتي','My preferences'),'person',page==='preferences')}</nav>
     ${preferences.support_phone?`<div class=\"sidebar-note\"><a href="tel:${esc(preferences.support_phone)}">${esc(preferences.support_phone)}</a></div>`:''}<div class="account"><span class="avatar">${esc(me.full_name?.slice(0,1)||'م')}</span><span class="account-details" data-user-content><strong>${esc(me.full_name)}</strong><small>${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</small></span><button class="icon-button" onclick="logout()" aria-label="${tr('تسجيل الخروج','Sign out')}">${icon('logout')}</button></div></aside>
     <main class="main-content" id="mainContent" tabindex="-1"><header class="workspace-header noprint"><button id="sidebarToggle" class="icon-button sidebar-toggle" aria-controls="workspaceSidebar" aria-expanded="true" aria-label="${tr('طي القائمة أو توسيعها','Collapse or expand navigation')}" onclick="toggleSidebar()">${icon('menu')}</button><div><span class="eyebrow">${esc(preferences.display_name)} / ${personal.language==='en'?(uiWords[roleAr]||roleAr):roleAr}</span><h1>${esc(title)}</h1></div><span class="today">${icon('calendar')}${fmt(new Date())}</span></header><div class="wrap">${html}</div>${bar?`<div class="bar noprint"><div class="inner">${bar}</div></div>`:''}</main></div>`;
   workspaceEnhance();
@@ -310,6 +311,8 @@ async function route(){
     if(page==="settings"&&me.scope!=="limited")    return await settingsPage(id);
     if(page==="schedule")    return await schedulePage();
     if(page==="faults"&&me.role==="supervisor") return await faultsPage();
+    if(page==="devices"&&me.role==="client") return await devicesPage();
+    if(page==="requests"&&me.role==="supervisor") return await requestsPage();
     if(page==="client")      return await clientPage(id);
     if(page==="visit")       return await visitPage(id);
     if(page==="review")      return await reviewPage(id);
@@ -324,7 +327,7 @@ async function route(){
 async function scanPage(code){
   const {data:a} = await sb.from("assets").select("*").eq("qr_code",code).maybeSingle();
   if(!a){ toast("هذا الرمز غير معروف أو لا يخص فرعك"); return navHash="#/"; }
-  if(me.role==="client"){ return navHash="#/client/"+a.client_id; }
+  if(me.role==="client"){ try{sessionStorage.setItem("reqAsset",a.id)}catch(e){} return navHash="#/devices"; }
 
   // فني/مشرف: افتح زيارة اليوم المفتوحة لهذا العميل أو ابدأ واحدة، ثم افتح بطاقة الجهاز مباشرة
   const today = todayISO();
@@ -379,7 +382,7 @@ async function homePage(){
     if(scheduleError) throw scheduleError;
     const due = scheduled.filter(x=>!x.visits?.length && !x.completed_externally_on && x.due_date < todayISO());
 
-    body += `<div class="kpi">
+    body += `<div id="reqAlert"></div><div class="kpi">
       <div class="b"><span class="metric-icon">${icon("check")}</span><div class="n"><number-flow data-v="${pending.length}">${pending.length}</number-flow></div><div class="muted">زيارة بانتظار اعتمادك</div></div>
       <a class="b" href="#/faults"><span class="metric-icon warning">${icon("tool")}</span><div class="n">${faultCount==null?"—":`<number-flow data-v="${faultCount}">${faultCount}</number-flow>`}</div><div class="muted">جهاز يحتاج تدخّلًا</div></a>
       <a class="b" href="#/schedule"><span class="metric-icon danger">${icon("calendar")}</span><div class="n"><number-flow data-v="${due.length}">${due.length}</number-flow></div><div class="muted">زيارة متأخرة لم تبدأ</div></a>
@@ -626,6 +629,142 @@ async function deleteVisit(visitId){
   const {error} = await sb.from("visits").delete().eq("id",visitId);
   if(error) return toast("تعذر الحذف: "+error.message);
   toast("تم حذف الزيارة"); route();
+}
+
+
+/* ---------------------- طلبات الصيانة الطارئة من العميل ---------------------- */
+const SR_ST={new:["جديد","New","--maint"],assigned:["تم تكليف فني","Technician assigned","--brand"],closed:["مكتمل","Completed","--ok"],cancelled:["ملغى","Cancelled","--na"],rejected:["مرفوض","Declined","--down"]};
+const srLabel=k=>{const x=SR_ST[k]||SR_ST.new;return personal.language==="en"?x[1]:x[0]};
+const dName=a=>personal.language==="en"?(a.name_en||a.name_ar):a.name_ar;
+const fmtDT=d=>d?new Date(d).toLocaleString(personal.language==="en"?"en-GB":"ar-SA-u-ca-gregory",{dateStyle:"short",timeStyle:"short"}):"—";
+
+async function devicesPage(){
+  const [{data:assets=[]},{data:clients=[]},{data:reqs=[]}] = await Promise.all([
+    sb.from("assets").select("*").eq("active",true).order("asset_no"),
+    sb.from("clients").select("id,name_ar,name_en").order("name_ar"),
+    sb.from("service_requests").select("*,assets(name_ar,name_en,asset_no)").order("created_at",{ascending:false}).limit(40)]);
+  window._devAssets=assets;window._devReqs=reqs;
+  const open=new Set(reqs.filter(r=>["new","assigned"].includes(r.status)).map(r=>r.asset_id));
+  const multi=clients.length>1;
+  const row=a=>`<div class="item dev" data-s="${esc((a.name_ar+" "+(a.name_en||"")+" "+a.asset_no+" "+(a.location_text||"")+" "+(a.brand||"")).toLowerCase())}">
+      <span class="edge" style="background:var(--brand)"></span>${a.base_photo_url?`<img class="thumb" src="${a.base_photo_url}" alt="">`:""}
+      <span class="body"><span class="t">${esc(dName(a))}</span><span class="s">${esc(a.asset_no)}${a.location_text?" · "+esc(personal.language==="en"?(a.location_text_en||a.location_text):a.location_text):""}${a.brand?" · "+esc(a.brand):""}</span></span>
+      ${open.has(a.id)?`<span class="pill" style="color:var(--maint)">${tr("طلب مفتوح","Request open")}</span>`
+        :`<button class="btn sm" style="background:var(--down)" onclick="openRequest('${a.id}')">⚡ ${tr("طلب صيانة","Request service")}</button>`}</div>`;
+  const groups=multi?clients.map(c=>[c,assets.filter(a=>a.client_id===c.id)]).filter(g=>g[1].length):[[clients[0]||{},assets]];
+  const list=groups.map(([c,l])=>`${multi?`<h3 style="margin:16px 0 4px">${esc(personal.language==="en"?(c.name_en||c.name_ar):c.name_ar)} <span class="muted">(${l.length})</span></h3>`:""}<div class="list" style="margin-top:8px">${l.map(row).join("")}</div>`).join("");
+  const myReqs=reqs.length?`<div class="card" style="margin-top:14px"><h3>${tr("طلباتي","My requests")}</h3><div class="list" style="margin-top:8px">${reqs.map(r=>`<div class="item">
+      <span class="edge" style="background:var(${(SR_ST[r.status]||SR_ST.new)[2]})"></span>
+      <span class="body"><span class="t">${esc(r.assets?dName(r.assets):"")} <span class="muted">${esc(r.assets?.asset_no||"")}</span></span>
+      <span class="s">${srLabel(r.status)} · ${fmtDT(r.created_at)}${r.handler_note?" · "+esc(r.handler_note):""}</span>
+      <span class="s" data-user-content>${esc(r.description)}</span></span>
+      ${r.status==="new"?`<button class="btn quiet sm" style="color:var(--down)" onclick="cancelRequest('${r.id}')">${tr("إلغاء","Cancel")}</button>`:""}</div>`).join("")}</div></div>`:"";
+  shell(tr("أجهزتي","My devices"),`<div class="card"><h2>${tr("أجهزتي","My devices")}</h2>
+      <p class="muted">${tr("اختر جهازاً أو امسح الباركود الملصق عليه لطلب صيانة طارئة.","Pick a device or scan the QR label on it to request emergency service.")}</p>
+      <div class="row" style="margin-top:10px;gap:8px"><input id="devSearch" type="search" style="flex:1;min-width:160px" placeholder="${tr("ابحث باسم الجهاز أو الرقم أو الموقع…","Search by device name, number or location…")}" oninput="filterDevices()">
+      <button class="btn" onclick="toggleDevScan()">📷 ${tr("مسح الباركود","Scan QR")}</button></div>
+      <div id="reader" style="margin-top:10px;max-width:340px"></div></div>
+    ${myReqs}<div class="card" style="margin-top:14px">${assets.length?list:`<p class="empty">${tr("لا توجد أجهزة مسجّلة بحسابك.","No devices are registered on your account.")}</p>`}</div>`);
+  localize(app);
+  let pre=null;try{pre=sessionStorage.getItem("reqAsset");sessionStorage.removeItem("reqAsset")}catch(e){}
+  if(pre) openRequest(pre);
+}
+function filterDevices(){const q=($("#devSearch").value||"").trim().toLowerCase();document.querySelectorAll(".dev").forEach(e=>{e.style.display=!q||e.dataset.s.includes(q)?"":"none"})}
+async function toggleDevScan(){
+  await ensureLibrary("Html5Qrcode");
+  if(scanner){ await scanner.stop(); scanner=null; return; }
+  scanner = new Html5Qrcode("reader");
+  try{
+    await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:230,height:230}}, txt=>{
+      const code=txt.split("/scan/")[1]||txt.trim();
+      const a=(window._devAssets||[]).find(x=>x.qr_code===code);
+      scanner.stop().then(()=>{scanner=null;});
+      if(a) openRequest(a.id); else toast(tr("هذا الملصق لا يخص أجهزتك.","This label is not for one of your devices."));
+    }, ()=>{});
+  }catch(e){ scanner=null; toast(tr("تعذر فتح الكاميرا. اختر الجهاز من القائمة.","Could not open the camera. Pick the device from the list.")); }
+}
+function openRequest(assetId){
+  const a=(window._devAssets||[]).find(x=>x.id===assetId); if(!a) return;
+  if((window._devReqs||[]).some(r=>r.asset_id===assetId&&["new","assigned"].includes(r.status))) return toast(tr("يوجد طلب مفتوح لهذا الجهاز بالفعل.","There is already an open request for this device."));
+  openSheet(`<div class="spread"><h3>⚡ ${tr("طلب صيانة طارئة","Emergency service request")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق","Close")}</button></div>
+    <p class="muted">${tr("الجهاز","Device")}: <b>${esc(dName(a))}</b> (${esc(a.asset_no)})${a.location_text?" · "+esc(a.location_text):""}</p>
+    <label for="reqDesc">${tr("وصف العطل","Describe the problem")} *</label>
+    <textarea id="reqDesc" placeholder="${tr("مثال: الجهاز متوقف عن التبريد منذ الصباح","e.g. The unit stopped cooling this morning")}"></textarea>
+    <label for="reqPhone">${tr("رقم التواصل","Contact number")}</label>
+    <input id="reqPhone" type="tel" inputmode="tel" value="${esc(me.phone||"")}" placeholder="05xxxxxxxx">
+    <div style="height:16px"></div>
+    <button class="btn" id="reqGo" style="width:100%" onclick="submitRequest('${assetId}')">${tr("إرسال الطلب","Send request")}</button>`);
+}
+async function submitRequest(assetId){
+  const a=(window._devAssets||[]).find(x=>x.id===assetId); if(!a) return;
+  const description=($("#reqDesc").value||"").trim();
+  if(description.length<3) return toast(tr("اكتب وصف العطل.","Please describe the problem."));
+  const btn=$("#reqGo");btn.disabled=true;
+  const {error}=await sb.from("service_requests").insert({client_id:a.client_id,asset_id:assetId,description,contact_phone:($("#reqPhone").value||"").trim()||null});
+  if(error){btn.disabled=false;return toast(error.code==="23505"?tr("يوجد طلب مفتوح لهذا الجهاز بالفعل.","There is already an open request for this device."):tr("تعذر إرسال الطلب: ","Could not send the request: ")+error.message,5000);}
+  closeSheet();toast(tr("تم إرسال طلبك. سيتواصل معك فريق المحتسب.","Request sent. The Al-Mohtaseb team will contact you."),4500);route();
+}
+async function cancelRequest(id){
+  if(!confirm(tr("إلغاء هذا الطلب؟","Cancel this request?"))) return;
+  const {error}=await sb.from("service_requests").update({status:"cancelled"}).eq("id",id);
+  if(error) return toast(tr("تعذر الإلغاء","Could not cancel")); route();
+}
+
+/* المشرف: صندوق طلبات العملاء */
+async function requestsPage(){
+  const {data:reqs=[],error}=await sb.from("service_requests").select("*,assets(name_ar,name_en,asset_no,location_text),clients(name_ar,name_en)").order("created_at",{ascending:false}).limit(150);
+  if(error) throw error;
+  window._reqs=reqs;
+  const ids=[...new Set(reqs.map(r=>r.requested_by))];
+  const {data:pp=[]}=ids.length?await sb.from("profiles").select("id,full_name,phone").in("id",ids):{data:[]};
+  const who=Object.fromEntries(pp.map(p=>[p.id,p]));
+  const card=r=>{const p=who[r.requested_by]||{},ph=(r.contact_phone||p.phone||"").replace(/[^\d+]/g,"");
+    return `<div class="card" style="margin-top:10px"><div class="spread"><div><b>${esc(r.assets?dName(r.assets):"")}</b> <span class="muted">${esc(r.assets?.asset_no||"")}</span>
+      <div class="muted">${esc(r.clients?(personal.language==="en"?(r.clients.name_en||r.clients.name_ar):r.clients.name_ar):"")}${r.assets?.location_text?" · "+esc(r.assets.location_text):""}</div></div>
+      <span class="pill" style="color:var(${(SR_ST[r.status]||SR_ST.new)[2]})">${srLabel(r.status)}</span></div>
+      <p style="margin:8px 0" data-user-content>${esc(r.description)}</p>
+      <div class="muted">${esc(p.full_name||"")} · ${fmtDT(r.created_at)}${r.handler_note?" · "+esc(r.handler_note):""}</div>
+      <div class="row" style="margin-top:10px;gap:8px">
+        ${ph?`<a class="btn ghost sm" href="tel:${ph}">📞 ${esc(r.contact_phone||p.phone)}</a><a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${ph.replace(/^\+/,"").replace(/^0/,"966")}">WhatsApp</a>`:""}
+        ${r.status==="new"?`<button class="btn sm" onclick="assignRequest('${r.id}')">${tr("تكليف فني","Assign technician")}</button><button class="btn quiet sm" style="color:var(--down)" onclick="rejectRequest('${r.id}')">${tr("رفض","Decline")}</button>`:""}
+        ${r.visit_id?`<a class="btn ghost sm" href="#/visit/${r.visit_id}">${tr("فتح الزيارة","Open visit")}</a>`:""}</div></div>`};
+  const sec=(t,l)=>l.length?`<h3 style="margin:18px 0 0">${t} <span class="muted">(${l.length})</span></h3>${l.map(card).join("")}`:"";
+  const nw=reqs.filter(r=>r.status==="new"),as=reqs.filter(r=>r.status==="assigned"),rest=reqs.filter(r=>!["new","assigned"].includes(r.status));
+  shell(tr("طلبات العملاء","Client requests"),`${sec(tr("طلبات جديدة","New requests"),nw)}${sec(tr("قيد التنفيذ","In progress"),as)}${sec(tr("السجل","History"),rest.slice(0,30))}${reqs.length?"":`<div class="card"><p class="empty">${tr("لا توجد طلبات من العملاء حتى الآن.","No client requests yet.")}</p></div>`}`);
+  localize(app);
+}
+async function assignRequest(id){
+  const r=(window._reqs||[]).find(x=>x.id===id); if(!r) return;
+  const {data:techs=[]}=await sb.from("profiles").select("id,full_name").eq("role","technician").eq("active",true).order("full_name");
+  if(!techs.length) return toast("لا يوجد فنيون مفعّلون");
+  openSheet(`<div class="spread"><h3>${tr("تكليف فني","Assign technician")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق","Close")}</button></div>
+    <p class="muted"><b>${esc(r.assets?dName(r.assets):"")}</b> (${esc(r.assets?.asset_no||"")})</p><p data-user-content>${esc(r.description)}</p>
+    <label for="asgTech">${tr("الفني المكلَّف","Technician")}</label><select id="asgTech">${techs.map(t=>`<option value="${t.id}">${esc(t.full_name)}</option>`).join("")}</select>
+    <div style="height:16px"></div><button class="btn" id="asgGo" style="width:100%" onclick="confirmAssign('${id}')">${tr("إنشاء زيارة طارئة وتكليفه","Create emergency visit and assign")}</button>`);
+}
+async function confirmAssign(id){
+  const r=(window._reqs||[]).find(x=>x.id===id); if(!r) return;
+  const btn=$("#asgGo");btn.disabled=true;
+  const {data:v,error}=await sb.from("visits").insert({client_id:r.client_id,technician_id:$("#asgTech").value,visit_type:"emergency",target_asset_id:r.asset_id,general_notes:"طلب من العميل: "+r.description+(r.contact_phone?" — "+r.contact_phone:"")}).select("id").single();
+  if(error){btn.disabled=false;return toast("تعذر إنشاء الزيارة: "+error.message,5000);}
+  const {error:e2}=await sb.from("service_requests").update({status:"assigned",visit_id:v.id,handled_by:me.id,handled_at:new Date().toISOString()}).eq("id",id);
+  closeSheet();toast(e2?"أُنشئت الزيارة لكن تعذر تحديث الطلب":tr("تم تكليف الفني","Technician assigned"),3500);route();
+}
+function rejectRequest(id){
+  openSheet(`<div class="spread"><h3>${tr("رفض الطلب","Decline request")}</h3><button class="btn quiet sm" onclick="closeSheet()">${tr("إغلاق","Close")}</button></div>
+    <label for="rejNote">${tr("السبب (يظهر للعميل)","Reason (shown to the client)")}</label><textarea id="rejNote"></textarea>
+    <div style="height:16px"></div><button class="btn" style="width:100%;background:var(--down)" onclick="confirmReject('${id}')">${tr("رفض","Decline")}</button>`);
+}
+async function confirmReject(id){
+  const note=($("#rejNote").value||"").trim();
+  const {error}=await sb.from("service_requests").update({status:"rejected",handler_note:note||null,handled_by:me.id,handled_at:new Date().toISOString()}).eq("id",id);
+  if(error) return toast("تعذر التنفيذ"); closeSheet();route();
+}
+async function loadReqBadge(){
+  if(me.role!=="supervisor") return;
+  const {data:n}=await sb.rpc("service_requests_new_count"); if(!n) return;
+  const a=document.querySelector('a.nav-link[href="#/requests"]');if(a&&!a.querySelector(".nbadge"))a.insertAdjacentHTML("beforeend",`<span class="nbadge">${n}</span>`);
+  const h=document.getElementById("reqAlert");if(h)h.innerHTML=`<a class="card priority-card" href="#/requests" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;margin-bottom:12px"><span class="metric-icon danger">${icon("tool")}</span><div><b>${n} ${tr("طلب صيانة طارئة جديد من العملاء","new emergency request(s) from clients")}</b><div class="muted">${tr("اضغط للمراجعة وتكليف فني","Tap to review and assign a technician")}</div></div></a>`;
 }
 
 /* ---------------------- طلب صيانة طارئة على جهاز محدَّد ---------------------- */
