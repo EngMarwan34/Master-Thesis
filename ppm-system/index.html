@@ -1657,12 +1657,12 @@ async function loadOrientedSource(file){
 async function compress(file){
   const src = await loadOrientedSource(file);
   const w = src.width, h = src.height;
-  const max=1600, sc=Math.min(1,max/Math.max(w,h));
+  const max=2000, sc=Math.min(1,max/Math.max(w,h));
   const cv=document.createElement("canvas");
   cv.width=Math.round(w*sc); cv.height=Math.round(h*sc);
   cv.getContext("2d").drawImage(src,0,0,cv.width,cv.height);
   if(src.close) src.close();
-  return new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error("فشل الضغط")),"image/jpeg",0.7));
+  return new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error("فشل الضغط")),"image/jpeg",0.85));
 }
 /* بصمة بصرية (dHash ٨×٨ = ٦٤ بت) لكشف الصور المكررة ضمن نفس البند */
 async function computeDHash(blob){
