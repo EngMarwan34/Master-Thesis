@@ -15,7 +15,21 @@ ol{margin:0;padding-inline-start:20px;font-size:14px}.sigimg{height:80px;backgro
 .ok{background:#e3f6ec;color:#1a7f4b;border-radius:12px;padding:8px 14px;font-weight:700}.wait{background:#fff4e0;color:#9a6200;border-radius:12px;padding:8px 14px;font-weight:700}
 .note{font-size:13px;color:#738097}button{font:inherit;border:0;background:#255ee8;color:#fff;border-radius:12px;padding:9px 18px;font-weight:700;cursor:pointer}
 .err{text-align:center;padding:40px 10px}#zoom{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}#zoom img{max-width:96vw;max-height:94vh}
-@media print{body{background:#fff}.card{box-shadow:none;break-inside:avoid}.noprint{display:none}.pb{break-before:page}}
+.lh{display:none}
+@page{size:A4;margin:0}
+@media print{
+ html,body{background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{font-size:12.5px;line-height:1.55;padding:0}
+ .wrap{max-width:none;padding:9mm 11mm 12mm}
+ .lh{display:block;width:100%;margin:0 0 8px}
+ .card.top{border:0;box-shadow:none;padding:0 0 6px;margin:0 0 8px;border-bottom:2px solid #17243b;border-radius:0}.top .lg{display:none}
+ .card{box-shadow:none;border:1px solid #cfd8e6;border-radius:8px;padding:10px 12px;margin-bottom:9px;break-inside:avoid;page-break-inside:avoid}
+ td{padding:4px 6px}td:first-child{background:#f3f7fb;color:#17243b;font-weight:700}
+ .ph{grid-template-columns:repeat(3,1fr);gap:6px}.ph img{height:105px;cursor:auto}
+ h2{font-size:14px;margin:0 0 6px;color:#17243b}
+ ol{font-size:12px;line-height:1.6}.sigimg{height:70px}
+ .noprint{display:none!important}.pb{break-before:page;page-break-before:always}
+}
 </style></head><body><div class="wrap" id="app"><p class="err">جارٍ التحميل…</p></div><div id="zoom"><img alt=""></div>
 <script src="../config.js"></script>
 <script>
@@ -28,7 +42,7 @@ function photos(list,urls){return list&&list.length?'<div class="ph">'+list.map(
     const r=await fetch(PORTAL_CONFIG.url+'/functions/v1/receipt-view',{method:'POST',headers:{'Content-Type':'application/json',apikey:PORTAL_CONFIG.key,Authorization:'Bearer '+PORTAL_CONFIG.key},body:JSON.stringify({id:q.get('id'),t:q.get('t')})})
     const j=await r.json();if(!r.ok)throw new Error(j.error||'تعذر التحميل')
     const d=j.data,u=j.urls||{},dl=d.delivery
-    $('#app').innerHTML='<div class="card top"><img src="../logo.png" alt=""><h1>إيصال استلام جهاز</h1><span class="no">'+esc(j.no)+'</span></div>'
+    $('#app').innerHTML='<img class="lh" src="../lib/letterhead.jpg" alt=""><div class="card top"><img class="lg" src="../logo.png" alt=""><h1>إيصال استلام جهاز</h1><span class="no">'+esc(j.no)+'</span></div>'
      +'<div class="card"><h2>بيانات العميل</h2><table>'+row('العميل',d.cname)+row('الجوال',d.cphone)+row('الجهة / الشركة',d.ccompany)+row('الموظف المستلم',d.rcv||j.by)+row('وقت الاستلام (تسجيل الخادم)',fmtT(d.signed_at))+'</table></div>'
      +(d.devs||[]).map((v,i)=>'<div class="card"><h2>الجهاز '+((d.devs.length>1)?(i+1):'')+': '+esc(v.type)+'</h2><table>'+row('الماركة / الموديل',v.brand)+row('الرقم التسلسلي',v.serial)+row('الملحقات المستلمة',v.access)+row('وصف العطل',v.fault)+row('حالة الجهاز عند الاستلام',v.cond)+'</table>'+photos(v.photos,u)+'</div>').join('')
      +'<div class="card pb"><h2>الشروط والأحكام التي وافق عليها العميل</h2><ol>'+(d.terms||[]).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><p><b>توقيع العميل:</b> '+esc(d.cname)+'<br><img class="sigimg" src="'+esc(d.sig||'')+'" alt="توقيع العميل"></p><p style="text-align:left;margin:0"><img src="../lib/stamp.png" alt="ختم الشركة" style="height:96px"></p><p class="note">بصمة الإيصال: <span dir="ltr">'+esc((d.hash||'').slice(0,24))+'…</span> · أي تعديل على الإيصال بعد التوقيع يغيّر هذه البصمة.</p></div>'
