@@ -1,0 +1,7 @@
+{
+  "appId": "sa.almohtaseb.portal",
+  "appName": "المحتسب",
+  "webDir": "www",
+  "server": { "url": "https://almohtaseb-portal.netlify.app", "cleartext": false, "errorPath": "offline.html" },
+  "android": { "allowMixedContent": false, "backgroundColor": "#ffffff" }
+}
