@@ -15,9 +15,19 @@ function contractDates(first,end,months){
   }
   return dates;
 }
-function scheduleState(row){
+function scheduleState(row,kitchenTotal){
   if(row.completed_externally_on)return {label:'منفّذة سابقًا',tone:'ok',historical:true};
-  const v=row.visits?.[0];
+  const visits=row.visits||[];
+  // الوقائية على مستوى الفندق: التقدّم = عدد المطابخ المعتمدة من إجماليها
+  if(kitchenTotal>0){
+    const approved=new Set(visits.filter(v=>v.status==='approved'&&v.location_id).map(v=>v.location_id)).size;
+    if(approved>=kitchenTotal)return {label:'مكتملة ومعتمدة',tone:'ok',perKitchen:true,done:approved,total:kitchenTotal};
+    if(visits.length)return {label:'قيد التنفيذ',tone:'brand',perKitchen:true,done:approved,total:kitchenTotal};
+    if(row.due_date<todayISO())return {label:'متأخرة',tone:'danger',perKitchen:true,done:0,total:kitchenTotal};
+    if(row.due_date===todayISO())return {label:'مستحقة اليوم',tone:'warning',perKitchen:true,done:0,total:kitchenTotal};
+    return {label:'قادمة',tone:'neutral',perKitchen:true,done:0,total:kitchenTotal};
+  }
+  const v=visits[0];
   if(v)return {label:v.status==='approved'?'مكتملة ومعتمدة':v.status==='submitted'?'بانتظار الاعتماد':'قيد التنفيذ',tone:v.status==='approved'?'ok':'brand',visit:v};
   if(row.due_date<todayISO())return {label:'متأخرة',tone:'danger'};
   if(row.due_date===todayISO())return {label:'مستحقة اليوم',tone:'warning'};
@@ -39,29 +49,38 @@ async function submitResolution(event,id){
 async function schedulePage(){
   if(me.role==='client')return clientHome();
   const clientId=location.hash.split('/')[2]||null;
-  const [scheduleResult,contractResult]=await Promise.all([
-    sb.from('scheduled_visits').select('*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status)').order('due_date'),
-    sb.from('contracts').select('*,clients(name_ar)').order('end_date')
+  const [scheduleResult,contractResult,locationResult]=await Promise.all([
+    sb.from('scheduled_visits').select('*,contracts(*,clients(name_ar)),scheduled_visit_technicians(technician_id),visits!scheduled_visit_id(id,status,location_id)').order('due_date'),
+    sb.from('contracts').select('*,clients(name_ar)').order('end_date'),
+    sb.from('locations').select('client_id').eq('archived',false)
   ]);
   if(scheduleResult.error||contractResult.error)throw scheduleResult.error||contractResult.error;
   const rows=(scheduleResult.data||[]).filter(r=>!clientId||r.contracts.client_id===clientId);
   const contracts=(contractResult.data||[]).filter(c=>!clientId||c.client_id===clientId);
   window._scheduleRows=rows;
+  // عدد المطابخ لكل فندق لحساب تقدّم الوقائية
+  const kitchenCount=new Map();(locationResult.data||[]).forEach(l=>kitchenCount.set(l.client_id,(kitchenCount.get(l.client_id)||0)+1));
+  const kt=r=>kitchenCount.get(r.contracts.client_id)||0;
   if(!window._scheduleView||window._scheduleView.clientId!==clientId)window._scheduleView={clientId,period:'month',month:todayISO().slice(0,7),status:'all',limit:40};
-  const overdue=rows.filter(r=>scheduleState(r).tone==='danger').length;
+  const overdue=rows.filter(r=>scheduleState(r,kt(r)).tone==='danger').length;
   const upcoming=rows.filter(r=>!r.visits?.length&&!r.completed_externally_on&&r.due_date>=todayISO()&&r.due_date<=reminderEnd()).length;
   let body=`<section class="spread" style="margin-bottom:16px"><div></div>${me.role==='supervisor'?`<button class="btn" onclick="newContract('${clientId||''}')">+ خطة وقائية جديدة</button>`:''}</section>
     <div class="kpi"><div class="b"><span class="metric-icon">${icon('calendar')}</span><div class="n">${contracts.length}</div><div class="muted">خطة وقائية</div></div><div class="b"><span class="metric-icon danger">${icon('calendar')}</span><div class="n">${overdue}</div><div class="muted">زيارة متأخرة لم تبدأ</div></div><div class="b"><span class="metric-icon">${icon('check')}</span><div class="n">${upcoming}</div><div class="muted">زيارة خلال ${preferences.reminder_days} أيام</div></div></div>
     <div class="card">${me.role==='supervisor'?`<div class="bulk-toolbar"><span>${tr('اختر المواعيد غير المبدوءة لتعديلها معًا','Select unstarted dates to reschedule together')}</span><button class="btn quiet" onclick="bulkRescheduleForm()">${tr('إعادة جدولة المختار','Reschedule selected')}</button></div>`:''}<div class="spread"><h3>جدول الزيارات</h3><select id="scheduleFilter" aria-label="تصفية الزيارات" class="compact-select" onchange="filterSchedule(this.value)"><option value="all">كل الزيارات</option><option value="danger">المتأخرة</option><option value="upcoming">القادمة والمستحقة</option><option value="done">المكتملة</option></select></div>
     <div class="schedule-date-controls"><div><label for="schedulePeriod">${tr('فترة الزيارات','Visit period')}</label><select id="schedulePeriod" onchange="filterSchedule()"><option value="month">${tr('شهر محدد','Selected month')}</option><option value="next14">${tr('الأسبوعان القادمان','Next two weeks')}</option><option value="past14">${tr('الأسبوعان الماضيان','Past two weeks')}</option><option value="all">${tr('كل التواريخ','All dates')}</option></select></div><div id="scheduleMonthControls"><label for="scheduleMonth">${tr('الشهر','Month')}</label><div class="row"><button class="btn quiet sm" type="button" onclick="shiftScheduleMonth(-1)" aria-label="${tr('الشهر السابق','Previous month')}"> ${tr('السابق','Previous')} </button><input id="scheduleMonth" type="month" value="${window._scheduleView.month}" required onchange="filterSchedule()"><button class="btn quiet sm" type="button" onclick="shiftScheduleMonth(1)" aria-label="${tr('الشهر التالي','Next month')}"> ${tr('التالي','Next')} </button><button class="btn quiet sm" type="button" onclick="showCurrentScheduleMonth()">${tr('الشهر الحالي','Current month')}</button></div></div></div><p class="muted" id="scheduleRange" aria-live="polite"></p>
     <div id="scheduleList" class="list" data-no-page style="margin-top:16px">${rows.map(r=>{
-      const state=scheduleState(r),v=state.visit;
+      const total=kt(r),state=scheduleState(r,total),v=state.visit;
       const canStart=me.role==='supervisor'||scheduledForMe(r);
+      if(state.perKitchen){
+        const dataAttr=state.tone==='ok'?'done':state.done||r.visits?.length?'progress':state.tone==='danger'?'danger':'upcoming';
+        const acts=canStart?`<div class="row"><button class="btn sm" onclick="openScheduleKitchens('${r.id}','${r.contracts.client_id}')">${tr('المطابخ','Kitchens')}</button>${me.role==='supervisor'&&!r.visits?.length?`<button class="btn quiet sm" onclick="recordPreviousVisit('${r.id}')">نُفّذت سابقًا</button>`:''}</div>`:`<span class="muted">مكلّفة لفني آخر</span>`;
+        return `<div class="item schedule-item" data-due="${r.due_date}" data-schedule="${dataAttr}"><span class="date-tile"><strong>${r.due_date.slice(8)}</strong><small>${r.due_date.slice(0,7)}</small></span><span class="body"><span class="t">${esc(r.contracts.clients.name_ar)}</span><span class="s">${fmt(r.due_date)} · ${state.done} ${tr('من','of')} ${total} ${tr('مطابخ','kitchens')}${r.external_notes?' · '+esc(r.external_notes):''}</span></span><span class="status-tag ${state.tone}">${state.label}</span>${acts}</div>`;
+      }
       const destination=v?(v.status==='approved'?'report':v.status==='submitted'&&me.role==='supervisor'?'review':'visit'):null;
       return `<div class="item schedule-item" data-due="${r.due_date}" data-schedule="${state.historical?'done':v?(v.status==='approved'?'done':'progress'):state.tone==='danger'?'danger':'upcoming'}">${me.role==='supervisor'&&!state.historical&&!v?`<input class="schedule-check" type="checkbox" name="scheduleSelection" value="${r.id}" aria-label="${tr('اختيار موعد','Select date')} ${esc(r.contracts.clients.name_ar)} ${r.due_date}">`:''}<span class="date-tile"><strong>${r.due_date.slice(8)}</strong><small>${r.due_date.slice(0,7)}</small></span><span class="body"><span class="t">${esc(r.contracts.clients.name_ar)}</span><span class="s">${fmt(r.due_date)} · ${durationLabel(r.expected_duration_minutes||120)}${state.historical?' · نُفّذت '+fmt(r.completed_externally_on):''}${r.external_notes?' · '+esc(r.external_notes):''}</span></span><span class="status-tag ${state.tone}">${state.label}</span>${state.historical?`<span class="muted">مسجّلة خارج النظام</span>`:v?`<a class="btn quiet sm" href="#/${destination}/${v.id}">فتح الزيارة</a>`:canStart?`<div class="row"><button class="btn sm" onclick="startVisit('${r.contracts.client_id}','${r.id}','${r.contract_id}')">بدء الزيارة</button>${me.role==='supervisor'?`<button class="btn quiet sm" onclick="recordPreviousVisit('${r.id}')">نُفّذت سابقًا</button>`:''}</div>`:`<span class="muted">مكلّفة لفني آخر</span>`}</div>`;
     }).join('')}</div><button class="btn quiet list-more" id="scheduleMore" hidden onclick="filterSchedule(undefined,true)">${tr('عرض المزيد','Load more')}</button><p class="empty" id="emptySchedule" hidden>${tr('لا توجد زيارات في الفترة والحالة المختارتين. جرّب فترة أخرى أو كل التواريخ.','No visits match this period and status. Try another period or all dates.')}</p></div>
     <div class="card"><h3>خطط العملاء وتقدم التنفيذ</h3><div class="list" style="margin-top:16px">${contracts.map(c=>{
-      const related=rows.filter(r=>r.contract_id===c.id),done=related.filter(r=>r.completed_externally_on||r.visits?.[0]?.status==='approved').length;
+      const related=rows.filter(r=>r.contract_id===c.id),done=related.filter(r=>{const s=scheduleState(r,kt(r));return s.historical||s.tone==='ok';}).length;
       const total=related.length||c.visits_planned||0,pct=total?Math.round(done/total*100):0;
       return `<div class="contract-card"><div class="spread"><a href="#/client/${c.client_id}"><strong>${esc(c.clients.name_ar)}</strong></a><span class="status-tag ${c.end_date&&c.end_date<todayISO()?'neutral':'brand'}">${c.end_date&&c.end_date<todayISO()?'منتهي':'خطة وقائية'}</span></div><p class="muted">${esc(c.frequency||'بدون دورية')}<br>${fmt(c.start_date)} — ${fmt(c.end_date)}</p><div class="spread"><span>زيارات منفّذة</span><strong>${done} من ${total}</strong></div><div class="rail"><span style="width:${pct}%"></span></div>${!related.length?`<p class="muted">لا توجد مواعيد لهذه الخطة بعد.</p>${me.role==='supervisor'?`<button class="btn quiet sm" onclick="planExistingContract('${c.id}')">جدولة الزيارات</button>`:''}`:''}</div>`;
     }).join('')||'<p class="empty">لا توجد خطط وقائية بعد.</p>'}</div></div>`;
@@ -204,7 +223,7 @@ async function chooseVisitTeam(clientId,scheduleId=null){
 async function beginTeamVisit(event,clientId,scheduleId=null){
   event.preventDefault();const team=selectedTechnicians();if(!team.length)return toast('اختر فنيًا واحدًا على الأقل');
   const button=event.target.querySelector('[type=submit]');button.disabled=true;
-  try{const {data,error}=await sb.rpc('start_preventive_visit',{p_client_id:clientId,p_technician_ids:team,...(scheduleId?{p_schedule_id:scheduleId}:{})});if(error)throw error;closeSheet();navHash='#/visit/'+data;}
+  try{const {data,error}=await sb.rpc('start_preventive_visit',{p_client_id:clientId,p_technician_ids:team,...(scheduleId?{p_schedule_id:scheduleId}:{}),...(window._startLoc?{p_location_id:window._startLoc}:{})});if(error)throw error;window._startLoc=null;closeSheet();navHash='#/visit/'+data;}
   catch(e){toast('تعذر البدء: '+e.message);button.disabled=false;}
 }
 
